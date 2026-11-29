@@ -136,6 +136,39 @@ function reportBack() {
   console.log("  niets nieuws, de les verzameld, geweigerd zonder akkoord, met een naam en met een geheim, met de hand vastgelegd");
 }
 
+/**
+ * Een echt project heeft eigen inhoud in de bestanden die van het project zijn: een besluit in de
+ * SPEC, een les, een punt onder Voor het template. Een test van het template die zo'n bestand uit de
+ * werkmap leest in plaats van een eigen nagemaakte versie, rekent die inhoud mee en is dan in elk
+ * echt project rood, maar in een vers project groen (L-WERK-21, v1.14.3). Daarom draait pnpm test
+ * hier met die inhoud erin. Daarna gaat alles terug, zodat de stappen hierna een vers project zien.
+ * Niet op de standaardconfig: dat project is de repo van het template zelf, en daar moet de SPEC
+ * gelijk zijn aan de seed (self.test.ts).
+ */
+const PROJECT_CONTENT = {
+  "docs/SPEC.md": (text) => {
+    const lines = text.split("\n");
+    const last = lines.findLastIndex((line) => /^\|\s*D\d+\s*\|/.test(line));
+    if (last === -1) return text;
+    lines.splice(last + 1, 0, "| D99 | **Een eigen besluit van het project, alleen voor de gouden test.** | Zodat een test die de SPEC van het project leest, hier opvalt. |");
+    return lines.join("\n");
+  },
+  "docs/lessen-project.md": (text) => `${text}\n## P-99 Een eigen les van het project\n\n**Symptoom.** Alleen voor de gouden test.\n\n**Oorzaak.** Geen.\n\n**Regel.** Geen.\n\n**Afgedwongen door.** Niets.\n`,
+  "RELEASE-NOTES.md": (text) => `${text}\n### Voor het template\n\n- Een eigen punt van het project, alleen voor de gouden test.\n`,
+};
+
+function withProjectContent(action) {
+  const originals = Object.keys(PROJECT_CONTENT).map((path) => [path, readFileSync(join(root, path), "utf8")]);
+  for (const [path, text] of originals) {
+    const changed = PROJECT_CONTENT[path](text);
+    expectThat(changed !== text, `de eigen inhoud kwam niet in ${path}`, "");
+    writeFileSync(join(root, path), changed);
+  }
+  action();
+  for (const [path, text] of originals) writeFileSync(join(root, path), text);
+  console.log("  pnpm test draaide met een eigen besluit, een eigen les en een eigen punt voor het template");
+}
+
 console.log(`Gouden test met examples/${example}.project.config.json in ${root}\n`);
 
 console.log("1. Een vers project uit de werkkopie");
@@ -163,7 +196,8 @@ run("pnpm", ["template:apply", "--strict", "--allow-dirty"]);
 
 console.log("\n4. De batterij zonder database");
 for (const script of ["typecheck", "lint", "test", "check:migrations", "check:drift", "check:contrast", "template:verify", "build", "check:public"]) {
-  run("pnpm", [script]);
+  if (script === "test" && example !== "default") withProjectContent(() => run("pnpm", [script]));
+  else run("pnpm", [script]);
 }
 
 console.log("\n5. Idempotentie: een tweede apply en generate veranderen niets");

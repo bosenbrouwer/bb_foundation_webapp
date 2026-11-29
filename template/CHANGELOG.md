@@ -15,6 +15,28 @@ versie na het bijwerken.
 
 - Nog niets.
 
+## v1.14.3 (29 november 2026)
+
+### Wat verandert
+
+- **De test van `pnpm template:report-back` is ook in een project groen.**
+  `template/cli/report-back.test.ts` kopieerde `docs/SPEC.md` en `RELEASE-NOTES.md` uit de werkmap
+  naar zijn nagemaakte project. In een echt project staan daar eigen besluiten en punten onder Voor
+  het template, en die telde de opdracht mee: de test verwachtte twee punten en vond er tientallen.
+  In de repo van het template viel het niet op, want daar staan geen eigen besluiten. Nu zet de test
+  de SPEC van de seed en eigen, kale release notes neer. Wat hij bewijst, is gelijk gebleven.
+- Gevonden door een gebruiker die een project van 0.1.0 bijwerkte naar 1.14.2: typecheck, lint en
+  build groen, `pnpm test` en de CI rood op deze ene test.
+- **De gouden test draait `pnpm test` op een project met eigen inhoud:** een besluit in de SPEC, een
+  les en een punt onder Voor het template, bij de voorbeelden `voorbeeld` en `minimaal`. Een test
+  van het template die zo'n bestand uit de werkmap leest, wordt daar voortaan rood (les L-WERK-21,
+  nu afgedwongen). Bij `default` niet: dat project is de repo van het template zelf.
+
+### Let op bij bijwerken
+
+- Niets met de hand. Staat de update naar 1.14.2 nog niet gecommit, commit die dan eerst: de update
+  weigert op een werkmap met wijzigingen.
+
 ## v1.14.2 (25 november 2026)
 
 ### Wat verandert

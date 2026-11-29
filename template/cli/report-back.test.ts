@@ -7,6 +7,7 @@ import { readText, writeText } from "../lib/files";
 import { hashText, readLock } from "../lib/lock";
 import { emptyLogText, parseLog, withAdopted } from "../lib/report-back/log";
 import type { RunResult, Runner } from "../lib/report-back/send";
+import { RELEASE_NOTES_FILE, SEED_SPEC_FILE, SPEC_FILE } from "../lib/report-back/sources";
 import { runReportBack } from "./report-back";
 
 /**
@@ -21,9 +22,17 @@ let output: string[] = [];
 
 function makeProject(): string {
   const dir = mkdtempSync(join(tmpdir(), "terugmelden-project-"));
-  for (const path of ["template/manifest.json", "template/default.project.config.json", "template/modules/core/seed/docs/SPEC.md", "docs/SPEC.md", "RELEASE-NOTES.md"]) {
+  for (const path of ["template/manifest.json", "template/default.project.config.json", SEED_SPEC_FILE]) {
     cpSync(join(source, path), join(dir, path));
   }
+  /*
+   * Wat van het project is, komt niet uit de werkmap (L-WERK-21). In een echt project staan daar
+   * eigen besluiten en punten onder Voor het template, en die telt de opdracht mee: de beweringen
+   * hieronder rekenen met precies één les en één overgenomen bestand. De SPEC is die van de seed,
+   * dus zonder eigen besluiten, en de release notes hebben geen rubriek Voor het template.
+   */
+  cpSync(join(source, SEED_SPEC_FILE), join(dir, SPEC_FILE));
+  writeText(join(dir, RELEASE_NOTES_FILE), "# Release notes\n\n## v0.01\n\nHet project is aangemaakt uit het template.\n");
   const config = JSON.parse(readFileSync(join(source, "template", "default.project.config.json"), "utf8")) as { project: Record<string, unknown> };
   config.project = { ...config.project, name: "Zonnebloem Planner", shortName: "Zonnebloem", slug: "zonnebloem-planner" };
   writeText(join(dir, "project.config.json"), JSON.stringify(config, null, 2));

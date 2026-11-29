@@ -361,14 +361,23 @@ werkt hem nooit bij. In het template kreeg het voorbeeld er een module bij, in h
 updatetest zag het niet, want die werkt een project van de huidige versie bij naar een kleine
 wijziging daarvan, nooit van een versie van weken terug.
 
+In v1.14.2 gebeurde het opnieuw, met een test die er al voor deze les was. `template/cli/report-back.test.ts`
+kopieerde `docs/SPEC.md` en `RELEASE-NOTES.md` uit de werkmap. In een echt project staan daar eigen
+besluiten, en de test verwachtte twee punten en vond er tientallen. De regel hieronder stond er al,
+maar alleen als afspraak, en niets toetste de tests die er eerder waren.
+
 **Regel.** Een test van het template die in een project meedraait, leest alleen bestanden die een
 update ook bijwerkt. Gaat een bewering over iets dat alleen in de repo van het template klopt, dan
-draait ze alleen daar, achter dezelfde poort als de zelftest (de standaardconfiguratie). Proef een
-grote sprong vóór een training één keer van de oudste versie die deelnemers hebben.
+draait ze alleen daar, achter dezelfde poort als de zelftest (de standaardconfiguratie). Heeft een
+test een bestand van het project nodig, zoals de SPEC, de lessen of de release notes, dan schrijft
+hij zijn eigen versie in een nagemaakt project. Proef een grote sprong vóór een training één keer
+van de oudste versie die deelnemers hebben, op een project met eigen inhoud.
 
 **Afgedwongen door.** De poort `onTemplateRoot` in `template/generators/generators.test.ts` en
-`template/lib/config.test.ts`, en `onDefaultConfig` in `template/self.test.ts`. Voor een nieuwe test
-alleen afspraak.
+`template/lib/config.test.ts`, en `onDefaultConfig` in `template/self.test.ts`. Sinds v1.14.3 draait
+`template/ci/golden.mjs` bij een eigen configuratie `pnpm test` op een project met een eigen besluit,
+een eigen les en een punt onder Voor het template: een test die een van die drie uit de werkmap
+leest, wordt daar rood. Voor andere bestanden van het project alleen afspraak.
 
 ## L-WERK-22 Een controle op advies die rood is, ziet niemand
 
