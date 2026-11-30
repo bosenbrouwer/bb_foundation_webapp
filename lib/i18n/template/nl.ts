@@ -72,7 +72,6 @@ export const nl = {
   login: {
     title: `Inloggen bij ${PROJECT.name}`,
     failed: "Inloggen is niet gelukt. Controleer of je toegang hebt tot deze applicatie, en probeer het opnieuw.",
-    whatsNew: (version: string) => `Nieuw in ${version}`,
     /* De Entra-module. */
     entraIntro: "Log in met het Microsoft-account van je organisatie.",
     entraButton: "Inloggen met Microsoft",
@@ -93,6 +92,7 @@ export const nl = {
     tabRoadmap: "Roadmap",
     tabDecisions: "Besluiten",
     releasesTitle: "Wat er nieuw is",
+    newIn: (version: string) => `Nieuw in ${version}`,
     releasesIntro: "Per versie in gewone taal wat er voor jou is veranderd, nieuwste bovenaan. Het nummer linksonder in het menu is de versie die je nu gebruikt.",
     roadmapTitle: "Roadmap",
     roadmapIntro: "Per onderdeel hoe klaar het is en wat er nog moet. Staat iets hier als openstaand, dan is het bekend en hoef je het niet te melden.",

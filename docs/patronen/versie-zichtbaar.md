@@ -4,8 +4,10 @@
 **Wanneer.** Altijd. Vanaf de eerste pull request.
 
 **Het patroon.** Eén constante `APP_VERSION` in `lib/version.ts` en nergens anders, zichtbaar
-linksonder in de rail en op het inlogscherm, met `APP_HIGHLIGHTS` (hooguit drie regels, geen namen
-of bedragen, want het inlogscherm is technisch publiek). Elke pull request levert een versie op en
+linksonder in de rail, met `APP_HIGHLIGHTS` (hooguit drie regels) bovenaan Over, Wat er nieuw is:
+allebei alleen na het inloggen. Het inlogscherm is publiek en toont geen versie, want een
+versienummer is een vingerafdruk (besluit D36). Voor de rooktest draagt het alleen een onzichtbare
+uitrolcode: de korte commit van de uitrol. Elke pull request levert een versie op en
 heet ernaar; de tweede positie loopt per pull request op, de eerste alleen op het woord van de
 eigenaar. Over de tool toont `RELEASE-NOTES-KORT.md`, waarvan de kop exact `## vX.YY` is en de e2e
 controleert dat die gelijk is aan `APP_VERSION`.
@@ -30,5 +32,6 @@ faalt als de kop in de korte release notes niet bij de versie past.
 open hebt. Zonder versie in beeld is "werkt het al?" niet te beantwoorden, en dat kostte in een
 eerder project een ronde zoeken naar een fout die al gerepareerd was.
 
-**Waar in het template.** `lib/version.ts` (seed), `components/nav-rail.tsx`, `app/sign-in/page.tsx`,
-`app/(app)/about/`, `e2e/02-about.spec.ts`.
+**Waar in het template.** `lib/version.ts` (seed), `components/nav-rail.tsx`, `app/(app)/about/`,
+`app/sign-in/page.tsx` (alleen de uitrolcode), `scripts/smoke-prod.ts`, `e2e/01-sign-in-screen.spec.ts`,
+`e2e/02-about.spec.ts`.

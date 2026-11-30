@@ -4,10 +4,10 @@
 import { brandColors } from "@/lib/brand/tokens";
 import { labels } from "@/lib/i18n/labels";
 import { PROJECT } from "@/lib/project/config.generated";
-import { APP_VERSION } from "@/lib/version";
 
 /**
  * De foutpagina voor als de rootlayout zelf omvalt. Zeldzaam, maar dan is er niets anders.
+ * Alleen de foutcode, geen versie: zie `app/error.tsx` en besluit D36.
  *
  * Eigen `<html>` en `<body>`, en inline stijlen: dit bestand vervangt de rootlayout en krijgt de
  * globale CSS dus niet mee. De kleuren komen daarom uit `lib/brand/tokens.ts`, de enige plek buiten de
@@ -47,10 +47,11 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
           >
             {labels.error.retry}
           </button>
-          <p style={{ fontSize: 11, opacity: 0.6, marginTop: 16 }}>
-            {APP_VERSION}
-            {error.digest !== undefined && ` · ${labels.error.code} ${error.digest}`}
-          </p>
+          {error.digest !== undefined && (
+            <p style={{ fontSize: 11, opacity: 0.6, marginTop: 16 }}>
+              {labels.error.code} {error.digest}
+            </p>
+          )}
         </main>
       </body>
     </html>

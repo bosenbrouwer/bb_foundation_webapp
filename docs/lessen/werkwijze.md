@@ -12,15 +12,17 @@ browser stond.
 
 **Oorzaak.** Zonder zichtbare versie is "werkt het al?" niet te beantwoorden.
 
-**Regel.** Eén constante `APP_VERSION`, zichtbaar in de rail en op het inlogscherm. Elke PR hoogt
+**Regel.** Eén constante `APP_VERSION`, zichtbaar in de rail, alleen na het inloggen: vóór de inlog
+staat geen versie, want een versienummer is een vingerafdruk (D36). Elke PR hoogt
 hem op en heet ernaar; de eerste positie alleen op besluit van de eigenaar. Twee release-notes: een
 volledige voor bouwers en een korte in gewone taal voor gebruikers, met een verplichte rubriek "Let
 op bij bijwerken" zodra er handwerk is. Na elke uitrol een rooktest die alleen leest. Wat gebruikers
 buiten de organisatie zien, achter een instelling, zodat terugdraaien een schakelaar is en geen
 release.
 
-**Afgedwongen door.** `lib/version.ts`, `pnpm smoke:prod` (de versie op het inlogscherm gelijk aan
-de werkkopie), `e2e/02-about.spec.ts` (de versiekop in de korte notes). Patroon `versie-zichtbaar`.
+**Afgedwongen door.** `lib/version.ts`, `pnpm smoke:prod` (geen versie op het inlogscherm, en de
+uitrol bevat de commit van de werkkopie), `e2e/01-sign-in-screen.spec.ts` (geen versie vóór de
+inlog), `e2e/02-about.spec.ts` (de versiekop in de korte notes). Patroon `versie-zichtbaar`.
 
 ## L-WERK-02 Een goedkope batterij, en echt bewijs tegen een echte database
 

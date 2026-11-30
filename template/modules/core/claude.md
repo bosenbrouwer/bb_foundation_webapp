@@ -128,7 +128,7 @@ Vuistregels: één bestand, één onderwerp; datatabellen apart van logica; sche
 
 ## Werkwijze
 
-- **Versie.** `lib/version.ts` is de enige plek, zichtbaar in de rail en op het inlogscherm. Elke PR
+- **Versie.** `lib/version.ts` is de enige plek, zichtbaar in de rail en onder Over, alleen na het inloggen (D36). Elke PR
   levert een versie op en heet ernaar (`v0.02: eerste specificatie`); de tweede positie loopt per PR
   op, de eerste alleen op het woord van de eigenaar. Ververs ook `APP_HIGHLIGHTS`.
 - **Release notes.** Twee bestanden, elk met een eigen lezer. `RELEASE-NOTES.md` voor bouwers, met

@@ -23,7 +23,7 @@ wat je deed en wanneer.
 | Eén persoon komt er niet in | Geen rol toegewezen, account inactief of vergrendeld | 11; vergrendeling duurt een kwartier |
 | "Geen toegang" na inloggen bij Microsoft | Assignment required staat uit, of de rolwaarde wijkt af | 05 stap 4 en 5; `pnpm entra:status` drukt de rolwaarden af die de tool verwacht, om naast de portal te leggen |
 | De build faalt op `AUTH_MICROSOFT_ENTRA_ID_ISSUER` | Met opzet: de issuer ontbreekt in die omgeving of noemt `common`, `organizations` of `consumers` | De tenant-id in de issuer, in Production en Preview (05, 06) |
-| Het inlogscherm toont een oude versie | Deploy bezig of cache | Wachten, verversen zonder cache; anders Vercel, Deployments |
+| De rail toont na het inloggen een oude versie | Deploy bezig of cache | Wachten, verversen zonder cache; anders Vercel, Deployments |
 | Een pagina geeft een foutscherm met een code | Een fout op de server | Vercel, Logs met die code; de melding staat gescrubd in de log |
 | Beheer, Systeem: databaseschema rood | De migratie van de laatste deploy is niet gedraaid | Build-log van de deploy; `pnpm db:deploy` faalde; herstel de migratie op `dev` met `pnpm db:roundtrip` en deploy opnieuw |
 | Beheer, Systeem: een koppeling "uit" | Een variabele ontbreekt | De kolom noemt welke; 06 en de handleiding van die koppeling |

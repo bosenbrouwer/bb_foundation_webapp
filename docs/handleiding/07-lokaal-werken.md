@@ -105,7 +105,7 @@ De dev-branch van Neon heeft een eigen compute die wakker is terwijl je werkt en
 
 ## Zo zie je dat het goed staat
 
-- `pnpm dev` start zonder rode regels en het inlogscherm toont de versie uit `lib/version.ts`.
+- `pnpm dev` start zonder rode regels en na het inloggen toont de rail de versie uit `lib/version.ts`.
 - `pnpm db:status` zegt dat de database gelijk loopt met de code.
 - Beheer, Systeem zegt bij Omgeving "lokaal".
 

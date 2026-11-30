@@ -9,11 +9,26 @@ versie na het bijwerken.
 
 ### Wat verandert
 
-- Nog niets.
+- **Vóór de inlog geen versie en geen "wat er nieuw is" meer (besluit D36).** Het inlogscherm
+  toont het merk, de titel en de knoppen; de foutpagina's een algemene tekst en de foutcode, zonder
+  versie. Een versienummer op een publiek scherm is een vingerafdruk. De versie staat na het
+  inloggen in de rail en onder Beheer; `APP_HIGHLIGHTS` staat bovenaan Over, Wat er nieuw is. Het
+  label `login.whatsNew` is `about.newIn` geworden.
+- **De rooktest kijkt naar de uitrolcode, niet naar de versie.** Het inlogscherm draagt onzichtbaar
+  de korte commit uit `VERCEL_GIT_COMMIT_SHA` (`data-build`). `pnpm smoke:prod` haalt op met git en
+  kijkt of de commit van je werkkopie een voorouder is van wat er draait, en of er geen versie op het
+  inlogscherm staat.
 
 ### Let op bij bijwerken
 
-- Nog niets.
+- Vercel moet de systeemvariabelen doorgeven (standaard aan). Controle: `pnpm smoke:prod` zegt "de
+  uitrol bevat de commit van deze werkkopie". Zegt hij dat de uitrol `local` draagt: zet bij de
+  omgevingsvariabelen 'Automatically expose System Environment Variables' aan en rol opnieuw uit.
+- Wie op het inlogscherm naar de versie keek, kijkt nu na het inloggen in de rail.
+- Eigen e2e-tests of teksten die de versie of `labels.login.whatsNew` op het inlogscherm verwachten,
+  passen niet meer: gebruik de rail of `labels.about.newIn`.
+- Je eigen `docs/SPEC.md` krijgt D36 niet vanzelf (het is een seed). Neem hem over als je het besluit
+  in je project wilt vastleggen.
 
 ## v1.14.3 (29 november 2026)
 

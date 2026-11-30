@@ -3,15 +3,15 @@
 
 import { useEffect } from "react";
 import { labels } from "@/lib/i18n/labels";
-import { APP_VERSION } from "@/lib/version";
 
 /**
  * De foutpagina. Een fout mag niet stil zijn, en ook niet in een andere taal dan de rest.
  *
- * Zonder `error.tsx` toont elke serverfout het rauwe scherm van de hosting: Engels, zonder context,
- * zonder versienummer. **De digest staat erop.** Next stuurt de echte foutmelding met opzet niet naar
- * de browser (er kan een naam of een query in staan), maar wel een hash waarmee de fout in de serverlogs
- * terug te vinden is. Die code plus de versie is precies wat een melding bruikbaar maakt.
+ * Zonder `error.tsx` toont elke serverfout het rauwe scherm van de hosting: Engels, zonder context.
+ * **De digest staat erop.** Next stuurt de echte foutmelding met opzet niet naar de browser (er kan een
+ * naam of een query in staan), maar wel een hash waarmee de fout in de serverlogs terug te vinden is.
+ * Die code maakt een melding bruikbaar en zegt een buitenstaander niets. Geen versie: deze pagina kan
+ * ook vóór de inlog verschijnen, en een versienummer is een vingerafdruk (besluit D36).
  *
  * De prop heet `retry` in deze Next-versie, niet `reset`.
  */
@@ -37,10 +37,11 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
           </button>
         </div>
 
-        <p className="num text-subtle-foreground text-[11px]">
-          {APP_VERSION}
-          {error.digest !== undefined && ` · ${labels.error.code} ${error.digest}`}
-        </p>
+        {error.digest !== undefined && (
+          <p className="num text-subtle-foreground text-[11px]">
+            {labels.error.code} {error.digest}
+          </p>
+        )}
       </div>
     </main>
   );
