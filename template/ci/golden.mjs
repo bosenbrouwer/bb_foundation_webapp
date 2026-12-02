@@ -113,7 +113,7 @@ function sharing() {
   writeFileSync(join(root, "lib", "golden-orders.ts"), "export const orders: string[] = [];\n");
   writeFileSync(join(root, ".sharingignore"), `${readFileSync(join(root, ".sharingignore"), "utf8")}lib/klant/\n`);
   /* In stukken, zodat de scans van deze repo het script zelf niet aanwijzen. */
-  writeFileSync(join(root, "lib", "golden-key.ts"), `export const key = "${["sk-ant-", "api03-", "Q1w2E3r4T5y6U7i8O9p0A1s2"].join("")}";\n`);
+  writeFileSync(join(root, "lib", "golden-key.ts"), `export const key = "${["sk-ant-", "api03-", "x".repeat(24)].join("")}";\n`);
   run("git", ["add", "-A"]);
   const shown = capture(["template:sharing", "--all"]);
   expectThat(

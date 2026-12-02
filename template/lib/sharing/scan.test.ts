@@ -9,7 +9,7 @@ describe("de scan van de app voor kennisdeling", () => {
   it("vindt de soorten geheimen die een project kan lekken, met de regel", () => {
     const samples = [
       fake("-----BEGIN ", "RSA PRIVATE KEY-----"),
-      fake("const key = '", "sk-ant-", "api03-", "A1b2C3d4E5f6G7h8I9j0K1l2", "';"),
+      fake("const key = '", "sk-ant-", "api03-", "x".repeat(24), "';"),
       fake("token: ", "ghp_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"),
       fake("AKIA", "ABCDEFGHIJKLMNOP"),
       fake("DATABASE_URL=postgres://app:", "Xy7pQ2vR9s", "@ep-x.eu-central-1.aws.neon.tech/db"),

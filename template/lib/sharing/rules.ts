@@ -104,6 +104,8 @@ export function globToRegExp(pattern: string): RegExp {
     else if (character === "?") source += "[^/]";
     else source += escapeRegExp(character);
   }
+  /* Geen injectie: het patroon komt uit .sharingignore van het project zelf, en elk teken behalve * en ? is geëscaped. */
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   return new RegExp(`${anchored ? "^" : "^(?:.*/)?"}${source}${folderOnly ? "/.*" : "(?:/.*)?"}$`);
 }
 

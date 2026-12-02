@@ -6,3 +6,11 @@
 # site. Nagerekend tegen elk account dat ooit in het accountbestand stond: het past op geen enkel.
 # Het bestand is sinds v1.3.0 weg uit deze repo.
 7850d13f6224bfc8e7d9100f729a2b35595f3662:template/ci/wizard-smoke.mjs:generic-api-key:523
+
+# Geen geheim: verzonnen sleutels van Anthropic in de tests van template:sharing en de gouden test
+# (v1.15.0, commit cb3d071), in stukken geschreven maar met een willekeurig staartje. Sinds de commit
+# erna is dat staartje een rij x'en, die Gitleaks niet aanwijst; deze drie staan alleen nog in de
+# historie van deze repo.
+cb3d071ef523da8776fdc814f3fffd819237d7f2:template/ci/golden.mjs:generic-api-key:116
+cb3d071ef523da8776fdc814f3fffd819237d7f2:template/cli/sharing.test.ts:generic-api-key:44
+cb3d071ef523da8776fdc814f3fffd819237d7f2:template/lib/sharing/scan.test.ts:generic-api-key:12

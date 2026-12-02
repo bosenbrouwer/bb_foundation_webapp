@@ -41,7 +41,7 @@ function makeProject(): string {
   writeText(join(dir, "lib", "klant", "api.ts"), "export const api = 1;\n");
   writeText(join(dir, "docs", "bronnen", "offerte.md"), "# Offerte\n");
   /* In stukken, zodat de scans van deze repo het testbestand zelf niet aanwijzen. */
-  writeText(join(dir, "lib", "ai", "key.ts"), `export const key = "${["sk-ant-", "api03-", "Q1w2E3r4T5y6U7i8O9p0A1s2"].join("")}";\n`);
+  writeText(join(dir, "lib", "ai", "key.ts"), `export const key = "${["sk-ant-", "api03-", "x".repeat(24)].join("")}";\n`);
   return dir;
 }
 
@@ -70,7 +70,7 @@ describe("pnpm template:sharing", () => {
     expect(text).toContain("1 keer een e-mailadres, telefoonnummer of IBAN vervangen door [verwijderd], in 1 bestand");
     expect(text).toContain("https://github.com/apps/");
     expect(text).not.toContain("lib/db/client.ts");
-    expect(text).not.toContain("Q1w2E3r4");
+    expect(text).not.toContain("xxxxxxxxxxxx");
   });
 
   it("geeft 0 zonder geheim, en --all noemt elk bestand", () => {
