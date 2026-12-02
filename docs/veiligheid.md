@@ -95,6 +95,23 @@ Zo vul je hem in:
 | Een dreigingsmodel: wat er te beschermen is, wie de aanvaller kan zijn en de scenario's, bijgewerkt na een grote wijziging | A | open | `docs/dreigingsmodel.md` |
 | Vóór een beveiligingsronde heeft elk open punt een besluit: dichten met een datum, of aanvaarden met de reden | A | open | Deze lijst, en Bekend en besloten in `docs/dreigingsmodel.md` (L-WERK-19) |
 
+## Beveiligingsscans
+
+Een scan met claude-security is verplicht (besluit D38): een scan van de hele repo vóór de eerste
+echte gebruiker en daarna elke 90 dagen, en een scan van je branch bij elke ronde die een inlog, een
+upload, een model of een tweede bedrijf toevoegt. Bij een grote release kan daar de audit van
+Cloudflare bij. Het rapport blijft buiten git; hier staat alleen dat de scan er was en wat je met de
+vondsten deed. `pnpm check:scan` en de rooktest van productie lezen dit blok (handleiding 30).
+
+- **Live sinds** is `nog niet`, of de datum van de eerste echte gebruiker als `jjjj-mm-dd`.
+- **Scan** is `repo`, `branch` of `cloudflare`. Alleen `repo` telt voor de termijn van 90 dagen.
+- **Besluit** zegt wat er dicht is en wat aanvaard, met waar de reden staat.
+
+Live sinds: nog niet
+
+| Datum | Commit | Scan | Vondsten | Besluit |
+|---|---|---|---|---|
+
 ## Afspraken
 
 | Punt | B, I of A | Stand | Waar of wie |

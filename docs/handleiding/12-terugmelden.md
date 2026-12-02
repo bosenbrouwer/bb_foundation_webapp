@@ -1,96 +1,89 @@
 <!-- template-owned (module core). Wordt overschreven door pnpm template:update; wijzig dit bestand niet. -->
-# 12. Terugmelden aan het template
+# 12. Kennis delen met het template
 
-**Wat het is.** Wat je in dit project leerde, terug naar het template, zodat het volgende project
-het niet opnieuw hoeft te leren. Eén opdracht verzamelt het, controleert het en zet het na jouw
-akkoord als issue bij het template. **Tijd:** tien minuten per melding, vooral om na te lezen.
+**Wat het is.** Wat je in dit project bouwt en leert, gaat terug naar het template, zodat het
+volgende project het niet opnieuw hoeft uit te vinden en een goed onderdeel een module voor iedereen
+kan worden. Dat gaat met een app op GitHub die je één keer op je repo zet; daarna gaat het vanzelf.
+**Tijd:** vijf minuten, één keer.
 
-**Doe dit na** een paar rondes, of als `pnpm template:status` of `pnpm template:update` zegt dat
-er iets openstaat. **Daarna** krijg je de verbetering met een volgende `pnpm template:update`.
+**Doe dit** bij de start van je project, of nu als het al loopt. **Daarna** krijg je verbeteringen
+met een volgende `pnpm template:update`, en een seintje als de beheerder van het template in je
+project iets ziet dat beter of veiliger kan.
 
 ## Nodig
 
 | Nodig | Waarom | Heb je dat |
 |---|---|---|
-| Leesrecht op de repo van het template | Met leesrecht mag je er een issue openen | |
-| De GitHub CLI (`gh`), aangemeld met `gh auth login` | Dan verstuurt de opdracht de melding zelf; zonder `gh` plak je hem met de hand | |
-| `template.source` in `project.config.json` | Het adres waar de melding heen gaat, hetzelfde als voor `template:update` | |
-
-## Wat erin komt
-
-De opdracht leest vier vaste plekken en neemt alleen wat sinds de vorige melding is bijgekomen:
-
-| Wat | Waar het staat | Zo heet het in de melding |
-|---|---|---|
-| Een besluit van het project | `docs/SPEC.md`, de rijen die niet uit het template komen | `P-D41`, zodat het niet botst met de nummers van het template |
-| Een les | `docs/lessen-project.md`, elke `## P-01 Titel` | `P-01` |
-| Een overgenomen bestand | `pnpm template:adopt <pad> --reason "waarom"`, de reden staat in `docs/terugmeldingen.md` | het pad |
-| Een los punt | `RELEASE-NOTES.md`, de rubriek `### Voor het template` onder een versie | de versie, zoals `v2.39` |
-
-Wat erin hoort: iets dat tijd kostte, waarvan je de oorzaak kent en dat opnieuw kan gebeuren. Een
-wens voor het template mag ook. Wat er niet in hoort: code uit het project, namen van klanten,
-collega's of systemen, en gegevens van wie dan ook. Schrijf de les in je eigen woorden, met hooguit
-een klein neutraal voorbeeld.
+| Je project op GitHub | De app leest daar | |
+| Eigenaar van het account of de organisatie van de repo | Alleen die mag een app installeren | |
+| Template 1.15.0 of hoger | Voor `pnpm template:sharing` en `.sharingignore` | |
 
 ## Stappen
 
-1. Draai `pnpm template:report-back`. De opdracht noemt wat hij vond en schrijft het in
-   `.terugmelding.md` in de wortel. Dat bestand gaat niet mee in git.
-   **Controle:** onder "Verzameld sinds de vorige melding" staan de punten die je verwacht, en
-   daarna "Neutraal" of een lijst met regels om aan te passen.
-2. Lees `.terugmelding.md` na. Pas aan wat te specifiek is. Haal een punt helemaal weg (de kop en
-   de tekst eronder) als het niet mee mag: het komt dan als "niet" in de administratie en niet bij
-   de volgende keer terug.
-3. Vink het akkoord bovenaan aan: `- [x] Akkoord: ...`. Daarmee zeg je dat het kennis in je eigen
-   woorden is, zonder code, namen of gegevens, dat het template het mag gebruiken, en dat je weet
-   dat andere deelnemers de melding kunnen lezen.
-4. Verstuur: `pnpm template:report-back --send`. De opdracht controleert alles opnieuw, kijkt of de
-   repo van het template privé is, en zet de melding als issue met een titel die begint met
-   `[Terugmelding]`.
-   **Controle:** "Verstuurd als #12" met het adres, en `.terugmelding.md` is weg.
-5. Commit `docs/terugmeldingen.md` met je volgende wijziging: daarin staat welke punten erin zaten.
+1. Draai `pnpm template:sharing`. Hij laat zien wat de app zou ophalen en wat niet; er gaat niets
+   weg.
+   **Controle:** onder "Wat de app voor kennisdeling ophaalt" staan je eigen mappen, onder "Niet
+   mee" wat eruit blijft.
+2. Mag iets niet mee, zoals code die van een klant is of testgevallen uit echte gegevens? Zet het
+   pad in `.sharingignore` in de wortel, zoals in `.gitignore`, en draai stap 1 opnieuw.
+   **Controle:** het pad telt nu mee onder "via .sharingignore".
+3. Meldt stap 1 een geheim, haal het dan uit de code, zet het in `.env.local` en trek de sleutel in
+   bij de dienst die hem uitgaf. Hij staat ook in je git-geschiedenis, dus intrekken is nodig, ook
+   zonder app.
+4. Commit en push zoals altijd.
+5. Installeer de app. Open de link die `pnpm template:sharing` onderaan noemt, klik **Install**,
+   kies je account, kies **Only select repositories**, kies de repo van dit project en klik
+   **Install**.
+   **Controle:** de pagina van de installatie noemt **Read access to code and metadata** op 1
+   repository.
 
-**Zonder `gh`.** Stap 4 zegt dan welke pagina je opent. Plak alles van `.terugmelding.md` onder de
-titelregel in het tekstvak, verstuur, en leg het nummer vast met
-`pnpm template:report-back --sent 12`.
+## Wat meegaat en wat niet
 
-## De sloten
+| Gaat mee | Gaat niet mee |
+|---|---|
+| Bestanden die het template niet kent: je eigen code | Bestanden van het template die je niet veranderde |
+| Seeds die je invulde: `docs/SPEC.md`, het schema, de acties, de labels | Seeds die nog zijn zoals het template ze neerzette |
+| Bestanden van het template die je veranderde of overnam | Lockfiles, `examples/`, de migraties van het template |
+| `docs/lessen-project.md`, `RELEASE-NOTES.md`, `CLAUDE.md`, `package.json` | `docs/bronnen/`, alleen geteld |
+| | Alles uit `.sharingignore`, alleen geteld |
+| | Binaire bestanden, bestanden boven 1 MB |
+| | Een bestand dat een geheim lijkt te bevatten |
+| | Alles wat git niet volgt, zoals `.env.local` |
 
-Er gaat niets weg voordat dit klopt, en de opdracht noemt per regel wat hij vond:
+In de kopie worden e-mailadressen, Nederlandse telefoonnummers en IBAN's vervangen door
+`[verwijderd]`. Namen herkent de scan niet: testgegevens uit echte gegevens horen in
+`.sharingignore`, of beter nog nergens.
 
-- **Geen namen.** De naam van het project, de korte naam, de slug, de organisatie, het maildomein en
-  het adres van productie uit `project.config.json`, en elk woord onder "Nooit in een terugmelding"
-  in `docs/terugmeldingen.md`. Zet daar de namen van klanten en systemen die niet in de config staan.
-- **Geen adressen of sleutels.** Geen e-mailadres (behalve `example.org` en `.invalid`), geen GUID
-  (een tenant, een app), geen verbindingsstring, geen IP-adres, geen adres bij Vercel met de naam
-  van je project, geen endpoint van Neon, geen tenant of site van Microsoft.
-- **Geen geheimen.** De geheimenscan van `pnpm check:secrets` en de huisregel voor geheimen lopen over
-  het bestand. Kan een scan niet draaien, dan weigert de opdracht ook.
-- **Een akkoord.** Zonder vinkje gaat er niets weg.
-- **Een privérepo.** Is de repo van het template openbaar, dan weigert de opdracht.
+## Wat de app wel en niet doet
+
+- Hij leest alleen, en alleen de repo's die je kiest. Hij kan niets veranderen of pushen.
+- Hij leest elke nacht de laatste commit van je hoofdbranch. Een branch die nog niet is
+  samengevoegd, ziet hij niet.
+- Hij voert je code nooit uit.
+- De kopie staat in een afgeschermde repo van de beheerder van het template. Andere deelnemers zien
+  hem niet.
 
 ## Wat er daarna gebeurt
 
-Bij het begin van elke nieuwe versie van het template worden de open meldingen langsgelopen. Per
-punt komt er een oordeel: het template had het al (met waar), het komt in deze versie, of het wordt
-niet overgenomen (met de reden). De CHANGELOG van het template noemt het nummer van je melding bij
-wat eruit voortkwam, en het issue gaat dicht met de versie. Met `pnpm template:update` krijgt je
-project de verbetering; een bestand dat je overnam, kun je dan weer aan het template teruggeven.
+Bij het begin van elke nieuwe versie van het template loopt de beheerder langs wat binnenkwam. Per
+onderdeel: het template had het al, het komt in de volgende versie, het wordt een module in de
+catalogus, of het blijft van jou. Wat overgaat, wordt in eigen woorden herschreven, zonder namen.
+Ziet de beheerder in je project iets dat beter of veiliger kan, dan hoor je dat.
 
-## Waarom zo
+## Stoppen
 
-Een les die alleen in één project staat, kost het volgende project dezelfde middag. Een vaste plek
-per soort kennis maakt het verzamelen werk voor een opdracht in plaats van voor iemands geheugen, en
-de administratie in `docs/terugmeldingen.md` zorgt dat niets twee keer gaat. De mens drukt altijd
-zelf op de knop, omdat de repo van een project van de klant is.
+Haal de app weg: op GitHub onder je profiel, **Settings**, **Applications**, tabblad **Installed
+GitHub Apps**, bij de app **Configure**. Haal daar je repo uit de lijst, of kies **Uninstall**. Er
+komt dan niets meer bij; wat al is opgehaald, blijft bij de beheerder, tenzij je vraagt het weg te
+halen.
 
 ## Beveiliging
 
-- Een melding is leesbaar voor iedereen met toegang tot het template, ook voor deelnemers van
-  andere organisaties. Lees hem daarom na alsof hij openbaar is.
-- De opdracht toont nooit een gevonden geheim of adres, alleen de regel en de soort.
-- Labels zet je niet zelf: met alleen leesrecht laat GitHub ze vallen. Wie de meldingen langsloopt,
-  zet ze.
+- Een geheim in git is een lek, met of zonder app. De app neemt zo'n bestand niet mee, en
+  `pnpm template:sharing` geeft dan exitcode 1.
+- `docs/bronnen/` gaat nooit mee, ook niet zonder regel in `.sharingignore`.
+- De app vraagt alleen Contents en Metadata, beide alleen lezen. Vraagt hij bij het installeren meer,
+  installeer hem dan niet en meld het aan de beheerder van het template.
 
 ## Kosten
 
@@ -98,17 +91,16 @@ Geen.
 
 ## Zo zie je dat het goed staat
 
-- `pnpm template:status` noemt geen openstaande punten meer.
-- `docs/terugmeldingen.md` heeft onder "Verstuurd" een regel met het nummer van je melding.
+- `pnpm template:sharing` geeft exitcode 0 en noemt wat je verwacht.
+- Onder **Settings**, **Applications**, **Installed GitHub Apps** staat de app, met je repo erbij.
 
 ## Als het misgaat
 
 | Wat je ziet | Wat er aan de hand is |
 |---|---|
-| "Dit is de repo van het template zelf" | Je staat in de templaterepo, of je project draait nog op de standaardconfig (`pnpm template:status`) |
-| "Er ligt al een melding klaar" | `.terugmelding.md` bestaat nog. Verstuur hem, of haal het bestand weg om opnieuw te beginnen |
-| "is openbaar" | De repo van het template is nog niet privé. Wacht tot de beheerder van het template dat heeft gedaan |
-| "gh kon ... niet lezen" | `gh auth login` met het account dat bij het template kan, of je hebt nog geen leesrecht |
-| Een naam wordt gevonden in een woord dat geen naam is | Maak de zin algemener; een korte naam uit de config vangt soms een gewoon woord |
-| Een besluit uit het template staat erbij als besluit van het project | De tekst van die rij wijkt af van de seed in het template. Haal het punt weg; het komt dan niet terug |
-| De opdracht wil een les die al eens is verstuurd | Het nummer is veranderd. Gebruik het oude nummer, of haal het punt weg |
+| "Een bestand in git lijkt een geheim te bevatten" | Haal het uit de code, zet het in `.env.local` en trek de sleutel in; hij staat ook in je git-geschiedenis |
+| De app staat erop, maar er lijkt niets te gebeuren | Hij leest 's nachts en alleen je hoofdbranch; push daarheen |
+| "Dit is geen git-repo" | Draai de opdracht in de wortel van je project |
+| `pnpm template:sharing` bestaat niet | Je template is ouder dan 1.15.0; werk het eerst bij |
+| `pnpm template:report-back --send` verstuurt niets meer | Klopt: versturen is vervangen door de app (besluit D37) |
+| **Install** ontbreekt, of je kunt je repo niet kiezen | Alleen de eigenaar van het account of de organisatie mag een app installeren; vraag het die persoon |

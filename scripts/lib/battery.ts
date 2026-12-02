@@ -25,10 +25,10 @@ export interface Step {
 
 /** De stappen zonder database, in deze volgorde. Ontbreekt er een in package.json, dan is dat een probleem. */
 /* `check:public` start de build die er net staat, zonder database: daarom direct na de build. */
-export const OFFLINE_STEPS = ["typecheck", "lint", "test", "check:secrets", "check:licenses", "check:migrations", "check:drift", "check:contrast", "template:verify", "build", "check:public"] as const;
+export const OFFLINE_STEPS = ["typecheck", "lint", "test", "check:secrets", "check:licenses", "check:migrations", "check:drift", "check:contrast", "template:verify", "check:scan", "build", "check:public"] as const;
 
 /** Checks die geen database vragen, en dus niet bij de databasestappen horen. */
-const OFFLINE_CHECKS = new Set<string>(["check:secrets", "check:licenses", "check:migrations", "check:drift", "check:contrast", "check:public", "check:all"]);
+const OFFLINE_CHECKS = new Set<string>(["check:secrets", "check:licenses", "check:migrations", "check:drift", "check:contrast", "check:scan", "check:public", "check:all"]);
 
 /** De binaries die de batterij gebruikt, als bestand dat `node` kan draaien. */
 const BINARIES: Readonly<Record<string, string>> = {

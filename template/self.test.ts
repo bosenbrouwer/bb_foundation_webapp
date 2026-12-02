@@ -94,7 +94,8 @@ describe("het manifest en de wortel", () => {
     } else {
       expect(header).toEqual({ kind: "owned", module: name });
     }
-  });
+    /* Een boom als template/ leest honderden bestanden; op Windows onder de batterij duurt dat langer dan 5 seconden. */
+  }, 30_000);
 
   it.skipIf(!onDefaultConfig)("elke seed met placeholders rendert met de standaardconfig precies naar de wortel", () => {
     const context = { config, today: manifest.rootRenderedOn, templateVersion: manifest.version, templateSource: manifest.source };

@@ -63,7 +63,7 @@
     `APP_ENV=local` en weigert anders te laden.
 14. **Bestanden met de kop `template-owned` of `template-generated` wijzig je niet.** Ze worden bij
     `pnpm template:update` overschreven. Eigen variant nodig: `pnpm template:adopt <pad> --reason
-    "waarom"`; de reden komt in `docs/terugmeldingen.md` en gaat mee bij de volgende terugmelding.
+    "waarom"`; de reden komt in `docs/terugmeldingen.md`, en de app voor kennisdeling neemt hem mee.
     Een gegenereerd bestand verander je via `project.config.json` en `pnpm template:generate`.
 15. **Zit er geld of duur in dit project, dan is geld `amount_cents bigint` plus `currency char(3)`
     en duur een geheel aantal minuten.** Nooit een float; afronden gebeurt één keer, op het niveau
@@ -139,19 +139,26 @@ Vuistregels: één bestand, één onderwerp; datatabellen apart van logica; sche
 - **Terugmelden.** Bij elke oplevering kijkt Claude of de ronde iets opleverde dat tijd kostte, een
   bekende oorzaak heeft en opnieuw kan gebeuren. Zo ja: een les in `docs/lessen-project.md`
   (`## P-01`, de vier onderdelen van `docs/lessen/`), of een punt onder Voor het template in
-  `RELEASE-NOTES.md`. `pnpm template:report-back` verzamelt het met de nieuwe besluiten en de
-  overgenomen bestanden, controleert op namen en geheimen, en zet het na het akkoord van de mens als
-  issue bij het template. Claude verstuurt nooit zelf; zie handleiding 12.
+  `RELEASE-NOTES.md`. Staat de app voor kennisdeling op de repo (handleiding 12, besluit D37), dan
+  haalt die elke nacht de lessen, besluiten en eigen code op; `pnpm template:sharing` laat zien wat
+  meegaat. Wat niet mee mag, zoals code van een klant, komt in `.sharingignore`, en een geheim hoort
+  nooit in git. De app installeert de mens, niet Claude.
 - **Besluiten.** In `docs/SPEC.md` onder `## 3. Besluitenlog`, tabel `| # | Besluit | Waarom, en
   wat het kost |`, D-nummers die nooit veranderen, met datum. Een besluit omkeren: eerst tegengas
   met de prijs, de mens kiest, dan volledig uitvoeren, dan vastleggen met een verwijzing naar wat
   het vervangt.
 - **Roadmap.** `docs/ROADMAP.md` werk je bij in dezelfde wijziging als het onderdeel.
 - **De batterij** voordat iets klaar heet: typecheck, lint plus huisregels, vitest, check:secrets,
-  check:licenses, check:migrations, check:drift, check:contrast, template:verify, build,
+  check:licenses, check:migrations, check:drift, check:contrast, template:verify, check:scan, build,
   check:public (elke pagina en route zonder sessie, tegen die build), migraties heen en terug op de
   dev-branch, alle `check:<domein>`, en de e2e tegen `next start`.
   `pnpm check:all` draait alles en de samenvatting komt in de rubriek Bewijs.
+- **Beveiligingsscan.** Een scan van de hele repo met claude-security is verplicht vóór de eerste
+  echte gebruiker en daarna elke 90 dagen, en een scan van de branch bij een ronde met een inlog,
+  upload, model of tweede bedrijf (D38, handleiding 30). Zegt `pnpm check:scan` dat hij ontbreekt
+  of bijna verloopt, dan noemt Claude dat bij de oplevering en stelt geen livegang voor zonder scan.
+  Een scan start Claude alleen op verzoek, want hij kost veel tokens; daarna legt Claude hem vast in
+  `docs/veiligheid.md`.
 - **Zeg wat bewezen is en wat niet.** Wat zonder database of zonder de echte dienst niet te bewijzen
   was, staat als lijst in het verslag, met waar het bij de eerste echte run het eerst mis kan gaan.
   Documentatie die de code tegenspreekt, is een bevinding en geen slordigheid. En een test met één

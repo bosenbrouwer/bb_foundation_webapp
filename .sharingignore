@@ -1,0 +1,11 @@
+# Wat de app voor kennisdeling niet mag ophalen: een pad per regel, zoals in .gitignore.
+# Een map eindigt op /, een * blijft binnen een map en ** gaat door mappen heen. Een uitzondering
+# met ! werkt hier niet. pnpm template:sharing laat zien wat er meegaat; zie handleiding 12.
+#
+# Gaat nooit mee, ook zonder regel hier: docs/bronnen/, bestanden die een geheim lijken te bevatten,
+# en alles wat git niet volgt (zoals .env.local).
+#
+# Voorbeelden:
+# lib/klant-x/
+# **/fixtures/
+# *.eml

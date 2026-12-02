@@ -12,7 +12,9 @@
  * **Wat het bewijst.** Het inlogscherm staat, toont geen versie (besluit D36), en de uitrol bevat de
  * commit van deze werkkopie (zodat "staat het al live?" één commando is); alles achter de sessie
  * stuurt door naar de inlog; elke cron uit vercel.json weigert zonder geheim; robots.txt en
- * security.txt staan; en de security headers staan op elke pagina.
+ * security.txt staan; de security headers staan op elke pagina; en de verplichte beveiligingsscan is
+ * gedaan en niet verlopen (besluit D38). Is de tool live zonder geldige scan, dan faalt de rooktest,
+ * tenzij je met `-- --zonder-scan="reden"` bewust zegt waarom niet.
  *
  * **De uitrolcode.** Het inlogscherm draagt onzichtbaar de korte commit van de uitrol (`data-build`).
  * Na een merge draait productie een merge commit die je laptop nog niet kent; daarom haalt dit
@@ -20,8 +22,9 @@
  * moment dat het iets ophaalt, en alleen uit git.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { evaluateScans } from "../lib/domain/security-scan";
 import { fetchWithTimeout } from "../lib/integrations/http";
 import { PROJECT } from "../lib/project/config.generated";
 import { APP_VERSION } from "../lib/version";
@@ -161,6 +164,19 @@ runScript(async () => {
   check("HSTS met includeSubDomains", (signIn.headers.get("strict-transport-security") ?? "").includes("includeSubDomains"));
   check("Cross-Origin-Opener-Policy same-origin", signIn.headers.get("cross-origin-opener-policy") === "same-origin");
   check("geen X-Powered-By", signIn.headers.get("x-powered-by") === null);
+
+  console.log("\n6. De beveiligingsscan (besluit D38)");
+  const veiligheid = join(process.cwd(), "docs", "veiligheid.md");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: PROJECT.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const scan = evaluateScans(existsSync(veiligheid) ? readFileSync(veiligheid, "utf8") : undefined, today);
+  const skipReason = process.argv.find((arg) => arg.startsWith("--zonder-scan="))?.slice("--zonder-scan=".length).trim() ?? "";
+  if (scan.state === "fail" && skipReason !== "") {
+    console.log(`  let op  ${scan.message}`);
+    console.log(`          Overgeslagen met --zonder-scan, reden: ${skipReason}`);
+  } else {
+    check(scan.state === "fail" ? "de scan van de hele repo is gedaan en niet verlopen" : scan.message, scan.state !== "fail", `${scan.message} Kan het echt niet anders, geef dan --zonder-scan="reden" mee.`);
+    if (scan.state === "warning") console.log("        Vóór de eerste echte gebruiker hoort er een scan van de hele repo (handleiding 30).");
+  }
 
   console.log(`\n${passed} goed, ${failed} fout.`);
   if (failed > 0) process.exitCode = 1;

@@ -15,6 +15,7 @@ import { runApply } from "./apply";
 import { generate } from "./generate";
 import { runRelease } from "./release";
 import { runReportBack } from "./report-back";
+import { runSharing } from "./sharing";
 import { runStatus } from "./status";
 import { runUpdate } from "./update";
 import { runVerify } from "./verify";
@@ -63,8 +64,12 @@ const COMMANDS: Readonly<Record<string, { readonly run: Command; readonly help: 
     help: 'maakt een bestand van het template blijvend van het project: template:adopt <pad> --reason "waarom" [--remove]',
     run: (root, args) => runAdopt(root, args),
   },
+  sharing: {
+    help: "toont wat de app voor kennisdeling uit dit project ophaalt en wat niet (--all noemt elk bestand)",
+    run: (root, args) => runSharing(root, args),
+  },
   "report-back": {
-    help: "meldt lessen, besluiten en overgenomen bestanden terug aan het template (--send verstuurt na je akkoord, --sent <nummer> legt een geplakte melding vast)",
+    help: "vervangen door de app voor kennisdeling; verwijst naar template:sharing (handleiding 12)",
     run: (root, args) => runReportBack(root, args),
   },
   generate: {

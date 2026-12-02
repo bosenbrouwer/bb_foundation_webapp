@@ -419,3 +419,22 @@ hoort daarbij, met de opdracht letterlijk zoals de gebruiker hem krijgt.
 
 **Afgedwongen door.** Stap 7 van `template/ci/update-test.mjs` draait apply zonder `--allow-dirty`
 met alleen een nieuwe bron, en met een wijziging erbij (v1.14.2).
+
+## L-WERK-24 "Use this template" kopieert ook wat alleen voor de templaterepo is
+
+**Symptoom.** In een project uit het template faalde bij elke push een workflow die "Template"
+heette, met de gouden test. De eigenaar kreeg er bij elke push een rode mail van. Bovenin het
+bestand stond "komt niet in een project".
+
+**Oorzaak.** Dat klopte alleen voor `pnpm template:update`: die werkt bij wat in het manifest staat.
+"Use this template" op GitHub kopieert de hele repo, ook `.github/workflows/template-ci.yml`, dat
+alleen in de templaterepo hoort te draaien. Het stond als los punt op een lijst, maar niemand zag
+de mails, want die gingen naar de projecten.
+
+**Regel.** Een bestand dat alleen in de templaterepo hoort, heeft twee sloten: het doet niets in een
+repo die zelf geen template is, en `template:apply` haalt het in een project weg. "Staat niet in het
+manifest" is geen slot.
+
+**Afgedwongen door.** De voorwaarde `if: github.event.repository.is_template` op elke job van
+`template-ci.yml`, `TEMPLATE_REPO_ONLY` in `template/lib/apply.ts`, en stap 6 van de gouden test
+(v1.15.0).

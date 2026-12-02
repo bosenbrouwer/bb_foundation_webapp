@@ -307,6 +307,17 @@ export const MANIFEST_SCHEMA = {
       default: null,
       description: "Het git-adres van het template, voor template:update. project.config.json kan het overschrijven.",
     },
+    sharingApp: {
+      kind: "nullable",
+      of: {
+        kind: "string",
+        pattern: /^https:\/\/github\.com\/apps\/[a-z0-9-]+$/,
+        patternHint: "een adres als https://github.com/apps/<naam>",
+        description: "De pagina van een GitHub App.",
+      },
+      default: null,
+      description: "De app voor kennisdeling (besluit D37): wie hem op de repo van een project installeert, deelt wat dat project bouwt met de beheerder van het template.",
+    },
     rootRenderedOn: {
       kind: "string",
       format: "date",

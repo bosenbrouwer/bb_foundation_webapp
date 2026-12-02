@@ -12,12 +12,13 @@
  * Stappen: kopie van de werkkopie (zonder node_modules en .next), de voorbeeldconfig over
  * project.config.json, git init en commit, pnpm install, template:apply --strict, de batterij
  * zonder database (typecheck, lint, test, check:migrations, check:drift, check:contrast,
- * template:verify, build, en check:public tegen die build), een tweede apply en template:generate die
- * niets mogen veranderen, en template:report-back (besluit D31) tot vlak voor het versturen.
+ * template:verify, check:scan, build, en check:public tegen die build), een tweede apply en template:generate die
+ * niets mogen veranderen, en het kennisdelen (besluit D37): template:sharing en de CI van het template
+ * die uit het project verdwijnt.
  */
 
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, relative, sep } from "node:path";
 
@@ -92,48 +93,37 @@ function expectThat(condition, message, output) {
 }
 
 /**
- * De opdracht van besluit D31 in een echt project, met de echte geheimenscans. Er gaat niets naar
- * buiten: elke stap hier weigert vóór de eerste aanroep van gh (zonder akkoord, met een naam erin,
- * met een geheim erin), en de laatste stap legt een melding met de hand vast.
+ * Kennis delen (besluit D37) in een echt project: de CI van het template is na apply weg, en
+ * template:sharing laat zien wat de app zou ophalen, zonder iets te versturen. Op de standaardconfig
+ * (de repo van het template zelf) blijft die CI staan.
  */
-function reportBack() {
+function sharing() {
+  const templateCi = join(root, ".github", "workflows", "template-ci.yml");
   if (example === "default") {
-    /* De standaardconfig is die van de templaterepo zelf: daar is niets terug te melden. */
-    const refused = capture(["template:report-back"]);
-    expectThat(refused.status === 1 && refused.output.includes("repo van het template zelf"), "op de standaardconfig had de opdracht moeten weigeren", refused.output);
-    console.log("  op de standaardconfig weigert de opdracht, zoals in de templaterepo");
+    expectThat(existsSync(templateCi), "op de standaardconfig hoort de CI van het template te blijven staan", "");
+    console.log("  op de standaardconfig blijft de CI van het template staan, zoals in de templaterepo");
     return;
   }
-  const fresh = capture(["template:report-back"]);
-  expectThat(fresh.status === 0 && fresh.output.includes("Niets nieuws"), "een vers project had niets terug te melden", fresh.output);
+  expectThat(!existsSync(templateCi), "apply had de CI van het template uit het project moeten halen", "");
+  const fresh = capture(["template:sharing"]);
+  expectThat(fresh.status === 0 && fresh.output.includes("Wat de app voor kennisdeling"), "template:sharing faalde in een vers project", fresh.output);
 
-  const lessons = join(root, "docs", "lessen-project.md");
-  writeFileSync(lessons, `${readFileSync(lessons, "utf8")}\n## P-01 Een export brak op een puntkomma\n\n**Regel.** Altijd een BOM.\n`);
-  const collected = capture(["template:report-back"]);
-  const draftPath = join(root, ".terugmelding.md");
-  expectThat(collected.status === 0 && existsSync(draftPath) && readFileSync(draftPath, "utf8").includes("## Les P-01:"), "de les staat niet in de melding", collected.output);
-  expectThat(collected.output.includes("Neutraal"), "een neutrale melding werd niet neutraal genoemd", collected.output);
-
-  const noConsent = capture(["template:report-back", "--send"]);
-  expectThat(noConsent.status === 1 && noConsent.output.includes("akkoord"), "versturen zonder akkoord had moeten weigeren", noConsent.output);
-
-  const name = JSON.parse(readFileSync(join(root, "project.config.json"), "utf8")).project.name;
-  const draft = readFileSync(draftPath, "utf8").replace("- [ ] Akkoord:", "- [x] Akkoord:");
-  writeFileSync(draftPath, `${draft}\nBij ${name} ging het zo.\n`);
-  const withName = capture(["template:report-back", "--send"]);
-  expectThat(withName.status === 1 && withName.output.includes(`"${name}"`), "een melding met de naam van het project had moeten weigeren", withName.output);
-
+  mkdirSync(join(root, "lib", "klant"), { recursive: true });
+  writeFileSync(join(root, "lib", "klant", "api.ts"), "export const api = 1;\n");
+  writeFileSync(join(root, "lib", "golden-orders.ts"), "export const orders: string[] = [];\n");
+  writeFileSync(join(root, ".sharingignore"), `${readFileSync(join(root, ".sharingignore"), "utf8")}lib/klant/\n`);
   /* In stukken, zodat de scans van deze repo het script zelf niet aanwijzen. */
-  writeFileSync(draftPath, `${draft}\n${["-----BEGIN", "RSA", "PRIVATE", "KEY-----"].join(" ")}\n`);
-  const withSecret = capture(["template:report-back", "--send"]);
-  expectThat(withSecret.status === 1 && /geheim|private key/i.test(withSecret.output), "een melding met een geheim had moeten weigeren", withSecret.output);
-
-  writeFileSync(draftPath, draft);
-  const manual = capture(["template:report-back", "--sent", "1"]);
-  expectThat(manual.status === 0 && !existsSync(draftPath), "een melding met de hand vastleggen lukte niet", manual.output);
-  const after = capture(["template:report-back"]);
-  expectThat(after.status === 0 && after.output.includes("Niets nieuws"), "na het vastleggen kwam de les terug", after.output);
-  console.log("  niets nieuws, de les verzameld, geweigerd zonder akkoord, met een naam en met een geheim, met de hand vastgelegd");
+  writeFileSync(join(root, "lib", "golden-key.ts"), `export const key = "${["sk-ant-", "api03-", "Q1w2E3r4T5y6U7i8O9p0A1s2"].join("")}";\n`);
+  run("git", ["add", "-A"]);
+  const shown = capture(["template:sharing", "--all"]);
+  expectThat(
+    shown.status === 1 && shown.output.includes("lib/golden-orders.ts") && shown.output.includes("1 bestand via .sharingignore") && shown.output.includes("lib/golden-key.ts: lijkt een geheim"),
+    "template:sharing toonde niet de eigen code, de uitgesloten map en het geheim",
+    shown.output,
+  );
+  const old = capture(["template:report-back", "--send"]);
+  expectThat(old.output.includes("via de app voor kennisdeling"), "template:report-back verwees niet naar de app", old.output);
+  console.log("  de CI van het template is weg, template:sharing toont eigen code, de uitgesloten map en het geheim, report-back verwijst naar de app");
 }
 
 /**
@@ -195,7 +185,7 @@ console.log("\n3. Het template toepassen");
 run("pnpm", ["template:apply", "--strict", "--allow-dirty"]);
 
 console.log("\n4. De batterij zonder database");
-for (const script of ["typecheck", "lint", "test", "check:migrations", "check:drift", "check:contrast", "template:verify", "build", "check:public"]) {
+for (const script of ["typecheck", "lint", "test", "check:migrations", "check:drift", "check:contrast", "template:verify", "check:scan", "build", "check:public"]) {
   if (script === "test" && example !== "default") withProjectContent(() => run("pnpm", [script]));
   else run("pnpm", [script]);
 }
@@ -213,8 +203,8 @@ if (status !== "") {
   process.exit(1);
 }
 
-console.log("\n6. Terugmelden: niets nieuws in een vers project, en de sloten houden een melding tegen");
-reportBack();
+console.log("\n6. Kennis delen: de CI van het template is uit het project, en template:sharing laat zien wat meegaat");
+sharing();
 
 console.log(`\nGouden test geslaagd voor examples/${example}.project.config.json.`);
 if (keep) console.log(`De map staat nog: ${root}`);
