@@ -2,8 +2,8 @@
 
 Wat dit project heeft gekost aan zoeken, in dezelfde vorm als de lessen van het template in
 `docs/lessen/`. Die map is van het template en wordt bij een update overschreven; dit bestand is
-van het project. `pnpm template:report-back` neemt elke nieuwe les mee in de volgende
-terugmelding aan het template (handleiding 12).
+van het project. Staat de app voor kennisdeling op de repo, dan gaat elke nieuwe les vanzelf mee
+naar het template (handleiding 12).
 
 Een les is iets dat tijd heeft gekost en opnieuw zou kunnen gebeuren. Schrijf hem pas op als je de
 oorzaak kent, niet alleen de oplossing. Elke les krijgt het volgende nummer (`P-01`, `P-02`) en

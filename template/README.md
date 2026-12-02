@@ -53,7 +53,8 @@ projectboom, en daarom sluit `tsconfig.json` die map uit.
 | `template:status [--changes]` | de stand: versie, modules, bestanden ongewijzigd, gewijzigd, ontbreekt, overgenomen, seeds met een nieuwere opzet |
 | `template:verify` | voor CI: de lock klopt, geen owned bestand gewijzigd, de gegenereerde bestanden actueel, de gedeelde bestanden een vast punt van hun patcher, elke kop juist |
 | `template:adopt <pad> --reason "..." [--remove]` | maakt een owned bestand blijvend van het project, of verwijdert het bewust; de reden komt in `docs/terugmeldingen.md` |
-| `template:report-back [--send \| --sent <n>]` | verzamelt besluiten, projectlessen, overgenomen bestanden en de rubriek Voor het template in `.terugmelding.md`, controleert op namen, adressen en geheimen, en zet hem na het akkoord als issue bij het template (handleiding 12, besluit D31) |
+| `template:sharing [--all]` | toont wat de app voor kennisdeling uit het project ophaalt en wat niet, met dezelfde regels als de ophaalworkflow; exitcode 1 als een bestand in git een geheim lijkt te bevatten (handleiding 12, besluit D37) |
+| `template:report-back` | sinds 1.15.0 alleen een verwijzing naar de app en naar `template:sharing` |
 | `template:generate` | schrijft alleen de gegenereerde bestanden opnieuw |
 | `template:validate [pad]`, `template:schema` | controleert een configuratie; schrijft het JSON Schema (alleen in de templaterepo) |
 | `template:update [--to X.Y.Z] [--from <map>]` | haalt de nieuwste versietag van `template.source` op (of de map), laat de tooling uit die versie apply draaien op dit project, en toont wat er tussen oud en nieuw veranderde. Neemt de opties van apply over |
@@ -106,32 +107,31 @@ aan, nooit genest `pnpm`: een `&` in een Windows-gebruikerspad breekt dat, ook d
    `next start`. `pnpm check:all` draait alles in die volgorde (`scripts/lib/battery.ts`) en zegt wat
    het oversloeg; de samenvatting komt in de rubriek Bewijs. Voor het template zelf komen daar
    `node template/ci/check-template.mjs` en de gouden test bij (`template/ci/golden.mjs`).
-6. Een versie begint met de open terugmeldingen (hieronder).
+6. Een versie begint met de kennis die uit projecten binnenkwam (hieronder).
 
-## Terugmeldingen verwerken
+## Kennis uit projecten verwerken
 
-Projecten en deelnemers melden met `pnpm template:report-back` terug wat ze leerden (besluit D31,
-handleiding 12). Een melding is een issue in deze repo met een titel die begint met
-`[Terugmelding]`. Labels zet de melder niet, want GitHub laat ze vallen van wie alleen leesrecht
-heeft.
+Projecten en deelnemers delen wat ze bouwden en leerden via de app voor kennisdeling (besluit D37,
+handleiding 12). Wie de app uit `sharingApp` in `template/manifest.json` op de repo van zijn project
+zet, geeft hem leesrecht op die ene repo. Een ophaalworkflow in een afgeschermde repo van de
+beheerder van het template leest elke nacht de nieuwe commits, met dezelfde regels als
+`template/lib/sharing/`, en zet per project een momentopname neer, met een issue over wat er nieuw
+is. Die workflow en die repo staan niet in het template.
 
-1. **Aan het begin van elke versie** de open meldingen ophalen:
-   `gh issue list --search "[Terugmelding] in:title" --state open`.
-2. **Per punt een oordeel**, in de chat aan de eigenaar van het template: had al (met waar het
-   staat), nieuw (voor deze versie), of niet overnemen (met de reden). Dubbele punten uit
-   verschillende meldingen gaan samen. Een punt haalt de lat als het tijd kostte, de oorzaak bekend
-   is en het opnieuw kan gebeuren; een wens mag ook, maar weegt lichter. De eigenaar kiest wat in de
-   versie komt.
-3. **Labels** bij het toetsen: `terugmelding`, een laag (`laag: neon`, `laag: nextjs`,
-   `laag: authjs` en zo verder, naar de bestanden in `docs/lessen/`) en een soort (`soort: les`,
-   `soort: besluit`, `soort: fout`, `soort: wens`).
-4. **Overnemen in eigen woorden.** Nooit code of tekst letterlijk uit een melding: een les komt in
+1. **Aan het begin van elke versie** de open issues van de ophaalworkflow langslopen.
+2. **Per onderdeel een oordeel**, in de chat aan de eigenaar van het template: had al (met waar het
+   staat), nieuw (voor deze versie), kandidaat voor de catalogus van modules, of niet overnemen (met
+   de reden). Een les haalt de lat als hij tijd kostte, de oorzaak bekend is en het opnieuw kan
+   gebeuren. De eigenaar kiest wat in de versie komt.
+3. **Overnemen in eigen woorden.** Nooit code of tekst letterlijk uit een project: een les komt in
    `docs/lessen/` met een eigen nummer en de vorm van die map, een besluit krijgt een D-nummer van
-   het template. `node template/ci/check-template.mjs` toetst daarna de neutraliteit.
-5. **De kring sluiten.** In `template/CHANGELOG.md` staat achter wat eruit voortkwam "(uit
-   terugmelding #12)". Bij de release krijgt het issue een antwoord met de versie en per punt het
-   oordeel, en gaat het dicht. Antwoorden en sluiten doet de eigenaar van het template, of wie
-   daarvoor is aangewezen.
+   het template, een module wordt neutraal herschreven. `node template/ci/check-template.mjs` toetst
+   daarna de neutraliteit.
+4. **De kring sluiten.** In `template/CHANGELOG.md` staat achter wat eruit voortkwam "(uit een
+   project)", zonder naam. Ziet de beheerder in een project iets dat beter of veiliger kan, dan hoort
+   de deelnemer dat.
+5. **Verandert een regel** (wat meegaat, de scan), pas dan `template/lib/sharing/` en de
+   ophaalworkflow samen aan; anders laat `template:sharing` iets anders zien dan er gebeurt.
 
 ## Stand
 

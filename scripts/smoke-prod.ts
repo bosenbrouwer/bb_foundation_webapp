@@ -9,16 +9,26 @@
  * geen enkele rij. Het doet wat een onbekende bezoeker ook kan: een handvol openbare adressen ophalen,
  * en kijken of alles wat achter de sessie hoort ook echt dicht is.
  *
- * **Wat het bewijst.** Het inlogscherm staat en toont de versie van deze werkkopie (zodat "werkt het
- * al?" één commando is); alles achter de sessie stuurt door naar de inlog; elke cron uit vercel.json
- * weigert zonder geheim; robots.txt en security.txt staan; en de security headers staan op elke pagina.
+ * **Wat het bewijst.** Het inlogscherm staat, toont geen versie (besluit D36), en de uitrol bevat de
+ * commit van deze werkkopie (zodat "staat het al live?" één commando is); alles achter de sessie
+ * stuurt door naar de inlog; elke cron uit vercel.json weigert zonder geheim; robots.txt en
+ * security.txt staan; de security headers staan op elke pagina; en de verplichte beveiligingsscan is
+ * gedaan en niet verlopen (besluit D38). Is de tool live zonder geldige scan, dan faalt de rooktest,
+ * tenzij je met `-- --zonder-scan="reden"` bewust zegt waarom niet.
+ *
+ * **De uitrolcode.** Het inlogscherm draagt onzichtbaar de korte commit van de uitrol (`data-build`).
+ * Na een merge draait productie een merge commit die je laptop nog niet kent; daarom haalt dit
+ * script eerst op en kijkt dan of jouw commit een voorouder is van wat er draait. Dat is het enige
+ * moment dat het iets ophaalt, en alleen uit git.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { evaluateScans } from "../lib/domain/security-scan";
 import { fetchWithTimeout } from "../lib/integrations/http";
 import { PROJECT } from "../lib/project/config.generated";
 import { APP_VERSION } from "../lib/version";
+import { runGit } from "../template/lib/git";
 import { runScript } from "./lib/run";
 
 const TIMEOUT_MS = 15_000;
@@ -65,6 +75,27 @@ async function get(base: string, path: string, headers: Record<string, string> =
   return { status: response.status, location: response.headers.get("location"), contentType: response.headers.get("content-type") ?? "", headers: response.headers, body, ms: Date.now() - started };
 }
 
+/** De uitrolcode op het inlogscherm: de korte commit van de uitrol, of "local" zonder Vercel. */
+function buildIdOf(body: string): string | null {
+  return /data-build="([0-9a-f]{7,40}|local)"/.exec(body)?.[1] ?? null;
+}
+
+function isLocalServer(base: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base);
+}
+
+/** Bevat de uitgerolde commit de commit van deze werkkopie? Eerst ophalen: na een merge kent je laptop de merge commit nog niet. */
+function deployContainsHead(built: string): { ok: boolean; detail: string } {
+  const cwd = process.cwd();
+  runGit(["fetch", "--quiet"], cwd);
+  const head = runGit(["rev-parse", "--short=7", "HEAD"], cwd).stdout.trim();
+  if (runGit(["cat-file", "-e", `${built}^{commit}`], cwd).status !== 0) {
+    return { ok: false, detail: `de uitrol draait commit ${built}, die deze repo niet kent: haal op, of je kijkt naar een uitrol uit een andere repo` };
+  }
+  const ok = runGit(["merge-base", "--is-ancestor", "HEAD", built], cwd).status === 0;
+  return { ok, detail: `de uitrol draait ${built}, die jouw commit ${head} nog niet bevat: de uitrol is nog bezig, of je werkkopie loopt vooruit` };
+}
+
 function redirectsToSignIn(page: Fetched): boolean {
   return page.status >= 300 && page.status < 400 && page.location !== null && page.location.includes("/sign-in");
 }
@@ -86,12 +117,21 @@ runScript(async () => {
   console.log("1. Het inlogscherm");
   const signIn = await get(base, "/sign-in");
   check("het inlogscherm geeft 200", signIn.status === 200, `status ${signIn.status}`);
-  const shown = /v\d+\.\d+/.exec(signIn.body)?.[0] ?? null;
   check(
-    "en toont de versie van deze werkkopie",
-    shown === APP_VERSION,
-    shown === null ? "geen versienummer gevonden op het inlogscherm" : `de omgeving toont ${shown}, de werkkopie is ${APP_VERSION}: de uitrol is nog niet live, of je draait lokaal vooruit`,
+    "en toont geen versienummer (dat staat na het inloggen in de rail)",
+    !signIn.body.includes(`>${APP_VERSION}<`),
+    `de versie ${APP_VERSION} staat op het publieke inlogscherm (besluit D36)`,
   );
+  const built = buildIdOf(signIn.body);
+  if (built === null) {
+    check("en draagt een uitrolcode", false, "geen data-build op het inlogscherm: draait hier een oudere versie van het template?");
+  } else if (built === "local") {
+    if (isLocalServer(base)) check("lokale server: geen uitrolcode om te vergelijken", true);
+    else check("en geeft de commit van de uitrol door", false, "de uitrol draagt 'local': Vercel geeft VERCEL_GIT_COMMIT_SHA niet door. Zet in Vercel bij de omgevingsvariabelen 'Automatically expose System Environment Variables' aan en rol opnieuw uit.");
+  } else {
+    const { ok, detail } = deployContainsHead(built);
+    check(`en de uitrol (${built}) bevat de commit van deze werkkopie`, ok, detail);
+  }
   check("het inlogscherm laadt binnen vijf seconden", signIn.ms < 5_000, `${signIn.ms} ms`);
 
   console.log("\n2. Alles achter de sessie is dicht");
@@ -124,6 +164,19 @@ runScript(async () => {
   check("HSTS met includeSubDomains", (signIn.headers.get("strict-transport-security") ?? "").includes("includeSubDomains"));
   check("Cross-Origin-Opener-Policy same-origin", signIn.headers.get("cross-origin-opener-policy") === "same-origin");
   check("geen X-Powered-By", signIn.headers.get("x-powered-by") === null);
+
+  console.log("\n6. De beveiligingsscan (besluit D38)");
+  const veiligheid = join(process.cwd(), "docs", "veiligheid.md");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: PROJECT.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const scan = evaluateScans(existsSync(veiligheid) ? readFileSync(veiligheid, "utf8") : undefined, today);
+  const skipReason = process.argv.find((arg) => arg.startsWith("--zonder-scan="))?.slice("--zonder-scan=".length).trim() ?? "";
+  if (scan.state === "fail" && skipReason !== "") {
+    console.log(`  let op  ${scan.message}`);
+    console.log(`          Overgeslagen met --zonder-scan, reden: ${skipReason}`);
+  } else {
+    check(scan.state === "fail" ? "de scan van de hele repo is gedaan en niet verlopen" : scan.message, scan.state !== "fail", `${scan.message} Kan het echt niet anders, geef dan --zonder-scan="reden" mee.`);
+    if (scan.state === "warning") console.log("        Vóór de eerste echte gebruiker hoort er een scan van de hele repo (handleiding 30).");
+  }
 
   console.log(`\n${passed} goed, ${failed} fout.`);
   if (failed > 0) process.exitCode = 1;

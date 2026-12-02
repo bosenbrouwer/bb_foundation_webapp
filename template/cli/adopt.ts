@@ -1,16 +1,15 @@
 /* template-owned (module core). Wordt overschreven door pnpm template:update; wijzig dit bestand niet. */
 /**
  * `pnpm template:adopt <pad> --reason "waarom" [--remove]`. De reden is verplicht: een overgenomen
- * bestand is het duidelijkste teken dat het template iets mist. Hij komt in docs/terugmeldingen.md
- * en gaat mee bij de volgende `pnpm template:report-back`.
+ * bestand is het duidelijkste teken dat het template iets mist. Hij komt in docs/terugmeldingen.md,
+ * en de app voor kennisdeling neemt dat bestand mee (besluit D37).
  */
 import { adoptFile } from "../lib/adopt";
 import { readConfig } from "../lib/config";
 import { readLock } from "../lib/lock";
 import { loadManifest } from "../lib/manifest";
 import { todayIn } from "../lib/placeholders";
-import { readLogText, writeLogFile } from "../lib/report-back/context";
-import { LOG_FILE, withAdopted } from "../lib/report-back/log";
+import { LOG_FILE, readLogText, withAdopted, writeLogFile } from "../lib/adopt-log";
 
 const USAGE = 'Gebruik: pnpm template:adopt <pad> --reason "waarom het project dit bestand zelf nodig heeft" [--remove]';
 const MAX_REASON = 300;
@@ -45,7 +44,7 @@ export function runAdopt(root: string, args: readonly string[]): number {
   const already = readLock(root)?.adopted.includes(path) ?? false;
   const reason = (options.reason ?? "").replace(/\s+/g, " ").trim();
   if (reason === "" && !already) {
-    console.error(`Zeg waarom. ${USAGE}\nDe reden komt in ${LOG_FILE} en gaat mee bij de volgende terugmelding aan het template.`);
+    console.error(`Zeg waarom. ${USAGE}\nDe reden komt in ${LOG_FILE}, en de app voor kennisdeling neemt hem mee naar het template.`);
     return 1;
   }
   if (reason.length > MAX_REASON) {
@@ -65,6 +64,6 @@ export function runAdopt(root: string, args: readonly string[]): number {
   } else {
     console.log(`${result.path} is nu van het project${result.headerChanged ? ", met de kop template-adopted" : ""}. Het template schrijft het niet meer; de lock is bijgewerkt.`);
   }
-  if (reason !== "") console.log(`De reden staat in ${LOG_FILE} en gaat mee bij de volgende pnpm template:report-back.`);
+  if (reason !== "") console.log(`De reden staat in ${LOG_FILE}; de app voor kennisdeling neemt hem mee (pnpm template:sharing).`);
   return 0;
 }

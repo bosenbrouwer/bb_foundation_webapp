@@ -12,6 +12,7 @@ const SCRIPTS = {
   "check:drift": "node scripts/check-drift.mjs",
   "check:contrast": "node scripts/check-contrast.mjs",
   "template:verify": "node template/cli/bootstrap.mjs verify",
+  "check:scan": "node node_modules/tsx/dist/cli.mjs scripts/check-scan.ts",
   build: "next build",
   "check:public": "node node_modules/tsx/dist/cli.mjs scripts/check-public.ts",
   "db:roundtrip": "node --env-file-if-exists=.env.local node_modules/tsx/dist/cli.mjs scripts/db-roundtrip.ts",

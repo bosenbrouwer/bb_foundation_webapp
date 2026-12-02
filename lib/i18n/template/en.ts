@@ -80,7 +80,6 @@ export const en = {
   login: {
     title: `Sign in to ${PROJECT.name}`,
     failed: "Signing in did not work. Check whether you have access to this application, and try again.",
-    whatsNew: (version: string) => `New in ${version}`,
     entraIntro: "Sign in with the Microsoft account of your organisation.",
     entraButton: "Sign in with Microsoft",
     entraBusy: "Redirecting to Microsoft",
@@ -99,6 +98,7 @@ export const en = {
     tabRoadmap: "Roadmap",
     tabDecisions: "Decisions",
     releasesTitle: "What is new",
+    newIn: (version: string) => `New in ${version}`,
     releasesIntro: "Per version, in plain language, what changed for you, newest first. The number at the bottom left of the menu is the version you are using now.",
     roadmapTitle: "Roadmap",
     roadmapIntro: "Per part how finished it is and what remains. If something is listed here as open, it is known and you do not need to report it.",

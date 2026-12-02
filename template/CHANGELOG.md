@@ -15,6 +15,74 @@ versie na het bijwerken.
 
 - Nog niets.
 
+## v1.15.0 (2 december 2026)
+
+### Wat verandert
+
+- **Vóór de inlog geen versie en geen "wat er nieuw is" meer (besluit D36).** Het inlogscherm
+  toont het merk, de titel en de knoppen; de foutpagina's een algemene tekst en de foutcode, zonder
+  versie. Een versienummer op een publiek scherm is een vingerafdruk. De versie staat na het
+  inloggen in de rail en onder Beheer; `APP_HIGHLIGHTS` staat bovenaan Over, Wat er nieuw is. Het
+  label `login.whatsNew` is `about.newIn` geworden.
+- **De rooktest kijkt naar de uitrolcode, niet naar de versie.** Het inlogscherm draagt onzichtbaar
+  de korte commit uit `VERCEL_GIT_COMMIT_SHA` (`data-build`). `pnpm smoke:prod` haalt op met git en
+  kijkt of de commit van je werkkopie een voorouder is van wat er draait, en of er geen versie op het
+  inlogscherm staat.
+
+- **Kennis delen gaat via een app, niet meer als issue (besluit D37).** Wie de app voor kennisdeling
+  (`sharingApp` in `template/manifest.json`) op de repo van zijn project zet, deelt elke nacht de
+  laatste commit van de hoofdbranch met de beheerder van het template: de eigen code, de ingevulde
+  seeds, de aangepaste bestanden van het template, en daarmee de lessen en besluiten. De app leest
+  alleen, en alleen de gekozen repo. Niet mee: onveranderde bestanden van het template,
+  `docs/bronnen/`, wat in `.sharingignore` staat, en een bestand dat een geheim lijkt te bevatten.
+  E-mailadressen, telefoonnummers en IBAN's worden in de kopie vervangen.
+- **`pnpm template:sharing [--all]`** laat zien wat de app ophaalt en wat niet, en stuurt niets weg.
+  Exitcode 1 als een bestand in git een geheim lijkt te bevatten. De regels staan in
+  `template/lib/sharing/`, gelijk aan die van de ophaalworkflow.
+- **`.sharingignore`** is een nieuwe seed in de wortel: een pad per regel, zoals `.gitignore`.
+- **`pnpm template:report-back` verstuurt niets meer.** Het versturen werkte voor niemand: het vroeg
+  `gh`, leesrecht en een privé repo, en zonder `gh` wees het een openbare issuepagina. De opdracht
+  zegt nu wat er veranderde en toont wat de app ophaalt. `docs/terugmeldingen.md` gaat in een nieuw
+  project alleen nog over overgenomen bestanden. Handleiding 12 is herschreven.
+- **De CI van het template draait niet meer in een project.** "Use this template" kopieerde
+  `.github/workflows/template-ci.yml` in elk project, waar hij bij elke push faalde en een rode mail
+  stuurde. Elke job draait nu alleen in een repo die zelf een template is, en `template:apply` haalt
+  het bestand in een project weg, met een kopie in `.template-backup/` (les L-WERK-24).
+- **De beveiligingsscan is verplicht (besluit D38).** Een scan van de hele repo met claude-security
+  vóór de eerste echte gebruiker en daarna elke 90 dagen, en een scan van de branch bij een ronde
+  met een inlog, upload, model of tweede bedrijf. Elke scan komt als rij in het nieuwe blok
+  Beveiligingsscans van `docs/veiligheid.md`, met de datum waarop de tool live ging. De nieuwe
+  opdracht `pnpm check:scan` (ook in `pnpm check:all`) leest het blok: vóór de livegang een
+  waarschuwing, daarna rood als de scan ontbreekt of verlopen is. `pnpm smoke:prod` faalt dan ook,
+  tenzij je `--zonder-scan="reden"` meegeeft. Handleiding 30 noemt daarnaast de audit van Cloudflare
+  als keuze bij een grote release, zelf te installeren buiten de repo.
+- De zelftest die elke kop onder `template/` leest, krijgt 30 seconden in plaats van 5: op Windows
+  onder de batterij liep hij erover.
+
+### Let op bij bijwerken
+
+- Vercel moet de systeemvariabelen doorgeven (standaard aan). Controle: `pnpm smoke:prod` zegt "de
+  uitrol bevat de commit van deze werkkopie". Zegt hij dat de uitrol `local` draagt: zet bij de
+  omgevingsvariabelen 'Automatically expose System Environment Variables' aan en rol opnieuw uit.
+- Wie op het inlogscherm naar de versie keek, kijkt nu na het inloggen in de rail.
+- Eigen e2e-tests of teksten die de versie of `labels.login.whatsNew` op het inlogscherm verwachten,
+  passen niet meer: gebruik de rail of `labels.about.newIn`.
+- Je eigen `docs/SPEC.md` krijgt D36 niet vanzelf (het is een seed). Neem hem over als je het besluit
+  in je project wilt vastleggen.
+- `.github/workflows/template-ci.yml` verdwijnt bij het bijwerken (kopie in `.template-backup/`).
+  Commit die verwijdering mee; daarna komen er geen rode mails van de workflow "Template" meer.
+- Kennis delen begint pas als je de app installeert: draai `pnpm template:sharing`, zet wat niet mee
+  mag in `.sharingignore`, en volg stap 5 van handleiding 12. Meldt `pnpm template:sharing` een
+  geheim: haal het uit de code en trek de sleutel in, want hij staat ook in je git-geschiedenis.
+- `.sharingignore` komt erbij als nieuw bestand in de wortel. Je eigen `docs/terugmeldingen.md`
+  houdt zijn oude delen; daar hoef je niets mee.
+- Wie nog `pnpm template:report-back --send` of `--sent` gebruikte: die bestaan niet meer.
+- Je eigen `docs/SPEC.md` krijgt D37 niet vanzelf (het is een seed).
+- Je eigen `docs/veiligheid.md` krijgt het blok Beveiligingsscans niet vanzelf (het is een seed).
+  Zonder dat blok is `pnpm check:scan` rood: zet het erin zoals handleiding 30 laat zien, vul Live
+  sinds in, en leg je eerste scan vast. Is je tool al live zonder scan, doe hem dan nu.
+- Je eigen `docs/SPEC.md` krijgt D38 niet vanzelf.
+
 ## v1.14.3 (29 november 2026)
 
 ### Wat verandert

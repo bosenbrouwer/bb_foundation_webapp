@@ -192,18 +192,21 @@ ook in `docs/veiligheid.md`. Pas als ze alle zeven kloppen, gaan er echte gegeve
 - [ ] Op een laptop staat alleen de verbinding met de dev-branch, nooit die van productie.
 - [ ] De controles van de CI zijn verplicht voor een merge naar `main`, als je abonnement bij GitHub
       dat toelaat.
+- [ ] Een scan van de hele repo met claude-security, vastgelegd in `docs/veiligheid.md`, met Live
+      sinds ingevuld zodra de eerste echte gebruiker erin zit (handleiding 30, besluit D38).
 
 ## Terugkerende controles
 
 - [ ] **Wekelijks**: Beheer, Systeem is groen.
 - [ ] **Maandelijks**: de kosten per dienst tegen het plafond; de tabel Vervaldata nagelopen.
+- [ ] **Elke 90 dagen**: een scan van de hele repo met claude-security, vastgelegd in
+      `docs/veiligheid.md`. `pnpm check:scan` zegt wanneer de volgende moet.
 - [ ] **Jaarlijks**: `public/.well-known/security.txt` en de lijst met accounts nagelopen.
 - [ ] **Bij elke ronde die een inlog, een upload, een model of een tweede bedrijf toevoegt**:
       `docs/veiligheid.md` nagelopen en `docs/dreigingsmodel.md` bijgewerkt, elk met de nieuwe datum
-      erin.
-- [ ] **Als `pnpm template:status` of `pnpm template:update` openstaande punten noemt**: lessen,
-      besluiten en overgenomen bestanden teruggemeld met `pnpm template:report-back`
-      (handleiding 12).
+      erin, en een scan van je branch vastgelegd.
+- [ ] **Eén keer**: de app voor kennisdeling op de repo gezet, en met `pnpm template:sharing`
+      nagekeken wat meegaat; wat niet mee mag staat in `.sharingignore` (handleiding 12).
 
 ## Vervaldata
 

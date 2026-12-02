@@ -52,7 +52,9 @@
     "db:app-login": "node --env-file-if-exists=.env.local node_modules/tsx/dist/cli.mjs scripts/db-app-login.ts",
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:public": "node node_modules/tsx/dist/cli.mjs scripts/check-public.ts",
-    "template:report-back": "node template/cli/bootstrap.mjs report-back"
+    "check:scan": "node node_modules/tsx/dist/cli.mjs scripts/check-scan.ts",
+    "template:report-back": "node template/cli/bootstrap.mjs report-back",
+    "template:sharing": "node template/cli/bootstrap.mjs sharing"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.131.0",

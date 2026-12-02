@@ -7,16 +7,22 @@ import { devLoginEnabled } from "@/lib/auth/providers/dev-login";
 import { labels } from "@/lib/i18n/labels";
 import { PROJECT } from "@/lib/project/config.generated";
 import { LOGIN_BUTTONS, LOGIN_EXTRAS } from "@/lib/project/ui-registry.generated";
-import { APP_HIGHLIGHTS, APP_VERSION } from "@/lib/version";
 
 /**
  * Het inlogscherm. Eén kolom, gecentreerd: het merk, de titel, de knoppen van de toegepaste
- * inlogmodules, wat er nieuw is, en wat de modules er verder bij zetten (zoals een hulpformulier).
+ * inlogmodules, en wat de modules er verder bij zetten (zoals een hulpformulier).
  *
- * Dit scherm is technisch publiek: geen namen van gebruikers en geen bedragen. Wat er nieuw is komt
- * uit `APP_HIGHLIGHTS` in lib/version.ts, hooguit drie regels die per versie meeverversen.
+ * Dit scherm is publiek, dus er staat niets op dat een buitenstaander verder helpt: geen namen, geen
+ * bedragen, geen versie en geen "wat er nieuw is" (besluit D36). Een versienummer is een vingerafdruk;
+ * de versie en de highlights staan na het inloggen in de rail en onder Over.
+ *
+ * Voor `pnpm smoke:prod` draagt het scherm alleen een onzichtbare uitrolcode: de korte commit die
+ * Vercel bij elke uitrol in `VERCEL_GIT_COMMIT_SHA` zet, of `local` zonder Vercel. Buiten de repo van
+ * het project zegt die code niets.
  */
 export const metadata = { title: labels.login.title };
+
+const BUILD_ID = (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7) || "local";
 
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const session = await auth();
@@ -43,15 +49,6 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
           ))}
         </div>
 
-        <div className="border-border bg-muted mt-8 rounded-md border px-4 py-3.5">
-          <div className="overline text-muted-foreground">{labels.login.whatsNew(APP_VERSION)}</div>
-          <ul className="text-foreground-soft mt-2 flex flex-col gap-1 text-[12.5px]">
-            {APP_HIGHLIGHTS.map((highlight) => (
-              <li key={highlight}>{highlight}</li>
-            ))}
-          </ul>
-        </div>
-
         {LOGIN_EXTRAS.map((Extra, index) => (
           <div key={index} className="mt-4">
             <Extra />
@@ -62,7 +59,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
 
         <footer className="text-subtle-foreground mt-10 flex items-center gap-3 text-[11px]">
           <span>{labels.app.organisation}</span>
-          <span className="num ml-auto">{APP_VERSION}</span>
+          <span hidden data-build={BUILD_ID} />
         </footer>
       </div>
     </main>

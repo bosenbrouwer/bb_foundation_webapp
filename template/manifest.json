@@ -1,7 +1,8 @@
 {
   "manifestVersion": 1,
-  "version": "1.14.3",
+  "version": "1.15.0",
   "source": "https://github.com/bosenbrouwer/bb_foundation_webapp.git",
+  "sharingApp": "https://github.com/apps/bb-foundation-knowledge-sharing",
   "rootRenderedOn": "2026-10-02",
   "modules": {
     "core": {
@@ -66,6 +67,7 @@
         { "to": "docs/dreigingsmodel.md", "class": "seed" },
         { "to": "docs/lessen-project.md", "class": "seed" },
         { "to": "docs/terugmeldingen.md", "class": "seed" },
+        { "to": ".sharingignore", "class": "seed" },
         { "to": "docs/THEME.md", "class": "owned" },
         { "to": "docs/WERKWIJZE.md", "class": "owned" },
         { "to": "docs/handleiding/", "class": "owned", "tree": true },
@@ -172,6 +174,8 @@
         { "to": "lib/domain/preferences.ts", "class": "owned" },
         { "to": "lib/domain/rate-limit.test.ts", "class": "owned" },
         { "to": "lib/domain/rate-limit.ts", "class": "owned" },
+        { "to": "lib/domain/security-scan.test.ts", "class": "owned" },
+        { "to": "lib/domain/security-scan.ts", "class": "owned" },
         { "to": "lib/domain/request-origin.test.ts", "class": "owned" },
         { "to": "lib/domain/request-origin.ts", "class": "owned" },
         { "to": "lib/domain/rich-text.test.ts", "class": "owned" },
@@ -232,6 +236,7 @@
         { "to": "scripts/check-licenses.test.mjs", "class": "owned" },
         { "to": "scripts/check-migrations.mjs", "class": "owned" },
         { "to": "scripts/check-public.ts", "class": "owned" },
+        { "to": "scripts/check-scan.ts", "class": "owned" },
         { "to": "scripts/db-app-login.ts", "class": "owned" },
         { "to": "scripts/db-bootstrap.ts", "class": "owned" },
         { "to": "scripts/db-deploy.ts", "class": "owned" },
@@ -312,6 +317,7 @@
             "check:grants": "node --env-file-if-exists=.env.local node_modules/tsx/dist/cli.mjs scripts/check-grants.ts",
             "check:example": "node --env-file-if-exists=.env.local node_modules/tsx/dist/cli.mjs scripts/check-example.ts",
             "check:public": "node node_modules/tsx/dist/cli.mjs scripts/check-public.ts",
+            "check:scan": "node node_modules/tsx/dist/cli.mjs scripts/check-scan.ts",
             "db:generate": "node --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs generate",
             "db:app-login": "node --env-file-if-exists=.env.local node_modules/tsx/dist/cli.mjs scripts/db-app-login.ts",
             "db:migrate": "node --env-file-if-exists=.env.local node_modules/tsx/dist/cli.mjs scripts/db-migrate.ts",
@@ -340,7 +346,8 @@
             "template:update": "node template/cli/bootstrap.mjs update",
             "template:add": "node template/cli/bootstrap.mjs add",
             "template:release": "node template/cli/bootstrap.mjs release",
-            "template:report-back": "node template/cli/bootstrap.mjs report-back"
+            "template:report-back": "node template/cli/bootstrap.mjs report-back",
+            "template:sharing": "node template/cli/bootstrap.mjs sharing"
           },
           "dependencies": {
             "@anthropic-ai/sdk": "0.131.0",

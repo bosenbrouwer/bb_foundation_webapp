@@ -68,7 +68,7 @@ bewaren, delen en (met Microsoft-inloggen) één keer bij Microsoft opgeven.
 7. **Wacht op de preview.** Vercel bouwt binnen een paar minuten. De bouw draait de migraties op de
    eigen databasebranch van de preview, niet op productie. De Vercel-bot zet daarna een reactie in de
    pull request met een link **Visit Preview**. Het vaste adres werkt ook.
-   **Controle:** de check van Vercel is groen en de preview toont het inlogscherm met de nieuwe versie.
+   **Controle:** de check van Vercel is groen en na het inloggen op de preview toont de rail de nieuwe versie.
 8. **Test op de preview.** Log in en klik door wat er nieuw is, in beide modi als het een nieuw scherm
    is. De database is een kopie van `seed` op het moment dat de preview-branch ontstond: het schema,
    de organisatie en de seed. Je account van productie bestaat er dus niet; hoe je inlogt, staat

@@ -38,4 +38,4 @@ aan, en kijk of er een goedkope check bestaat die de regel kan bewaken: een huis
 L-WERK-03). Wijzig je een owned bestand in de templaterepo, dan hoort er een regel in
 `template/CHANGELOG.md` bij. In een project schrijf je projectlessen in `docs/lessen-project.md`
 (`## P-01`, dezelfde vier onderdelen), want deze map wordt bij een update overschreven; met
-`pnpm template:report-back` gaan ze terug naar het template (handleiding 12).
+de app voor kennisdeling gaan ze terug naar het template (handleiding 12).

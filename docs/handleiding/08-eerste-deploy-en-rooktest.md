@@ -21,8 +21,9 @@ die je na elke deploy doet. **Tijd:** een kwartier.
    **Controle:** Vercel start een productiedeploy; in de build-log staat `pnpm db:deploy` met de
    regel "Basisgegevens" en de naam van je organisatie eronder (de build zet die zelf neer), en met de
    migraties die hij draaide.
-2. Open het productieadres. Het inlogscherm toont de versie uit `lib/version.ts` en "Nieuw in".
-   **Controle:** de versie is die van je werkkopie.
+2. Open het productieadres. Het inlogscherm toont het merk en de knoppen, en bewust geen versie: dit
+   scherm is publiek, en een versienummer is een vingerafdruk (besluit D36).
+   **Controle:** het inlogscherm laadt; de versie zie je bij stap 3, na het inloggen.
 3. Log in. Met Microsoft: via de knop. Met wachtwoord: maak eerst je account aan op de
    productiedatabase, precies zoals 05b, stap 1 het beschrijft (het tijdelijke bestand
    `.env.eerste-account`, dat je daarna weggooit), en doorloop daar stap 2 en 3.
@@ -32,8 +33,8 @@ die je na elke deploy doet. **Tijd:** een kwartier.
    **Controle:** niets rood. Wat "uit" staat, is wat je nog niet hebt ingericht.
 5. Vanaf je laptop, op de commit die je uitrolde: `pnpm smoke:prod`. Het script logt niet in, kent
    geen geheim en raakt geen rij; het kijkt als een onbekende bezoeker.
-   **Controle:** groen: het inlogscherm geeft 200 met de versie, pagina's achter de sessie sturen door
-   naar het inlogscherm, elke cronroute uit `vercel.json` geeft 404 zonder token, `robots.txt` en
+   **Controle:** groen: het inlogscherm geeft 200 zonder versie, de uitrol bevat de commit van je
+   werkkopie, pagina's achter de sessie sturen door naar het inlogscherm, elke cronroute uit `vercel.json` geeft 404 zonder token, `robots.txt` en
    `security.txt` staan er, en de security headers staan.
 6. Zet in **Settings, Cron Jobs** van Vercel of de crons uit `vercel.json` er staan.
    **Controle:** elke cron staat er met zijn rooster; op Hobby hoogstens dagelijks.
@@ -67,7 +68,8 @@ oktober 2026.
 | Wat je ziet | Wat er aan de hand is |
 |---|---|
 | De build faalt op `pnpm db:deploy` | Een variabele ontbreekt (06) of een migratie faalt: de log zegt welke; test hem met `pnpm db:roundtrip` op `dev` |
-| Het inlogscherm toont een oude versie | De deploy is nog bezig of je kijkt naar een cache; wacht en ververs zonder cache |
+| De rooktest zegt dat de uitrol je commit nog niet bevat | De deploy is nog bezig, of je werkkopie loopt vooruit op wat er draait; wacht en draai hem opnieuw |
+| De rooktest zegt dat de uitrol `local` draagt | Vercel geeft `VERCEL_GIT_COMMIT_SHA` niet door: zet bij de omgevingsvariabelen 'Automatically expose System Environment Variables' aan en rol opnieuw uit |
 | Inloggen geeft een fout van Microsoft | De redirect-URI van productie ontbreekt (05) |
 | `pnpm smoke:prod` zegt dat een cronroute 200 geeft zonder token | `CRON_SECRET` ontbreekt in Production, of de route mist `requireCron`; dat is een fout die je meteen oplost |
 | Alles groen, maar een collega komt er niet in | Geen rol toegewezen (11) of niet uitgenodigd (05b) |

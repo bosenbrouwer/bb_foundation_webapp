@@ -13,6 +13,8 @@ test("wat er nieuw is, toont de lopende versie uit de korte release notes", asyn
   await page.goto("/about/releases");
 
   await expect(page.getByRole("heading", { name: labels.about.releasesTitle, level: 1 })).toBeVisible();
+  /* De highlights van de lopende versie, die vóór D36 op het inlogscherm stonden. */
+  await expect(page.getByText(labels.about.newIn(APP_VERSION))).toBeVisible();
   await expect(page.getByRole("heading", { name: APP_VERSION, exact: true })).toBeVisible();
 });
 

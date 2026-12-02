@@ -42,6 +42,13 @@ import { renderPlaceholders, todayIn, type PlaceholderContext } from "./placehol
 export const DEFAULT_CONFIG_FILE = "template/default.project.config.json";
 export const BACKUP_DIR = ".template-backup";
 
+/**
+ * Bestanden die alleen in de repo van het template horen en via "Use this template" toch in elk
+ * project kwamen. Apply haalt ze in een project weg (met een kopie in de backup-map); in de repo van
+ * het template, op de standaardconfiguratie, blijven ze staan.
+ */
+export const TEMPLATE_REPO_ONLY = [".github/workflows/template-ci.yml"] as const;
+
 export interface ApplyOptions {
   readonly dryRun: boolean;
   readonly force: boolean;
@@ -382,6 +389,15 @@ export function applyTemplate(root: string, sourceRoot: string, options: ApplyOp
       outcomes.push({ path, module: previous.module, class: previous.class, status: "removed", note: "niet meer in het template" });
     } else {
       outcomes.push({ path, module: previous.module, class: previous.class, status: "skipped-modified", note: "niet meer in het template, maar door het project gewijzigd; verwijder hem zelf als hij weg mag" });
+    }
+  }
+
+  /* De CI van het template draaide in elk project en faalde daar bij elke push (1.15.0). */
+  if (!onDefaultConfig) {
+    for (const path of TEMPLATE_REPO_ONLY) {
+      if (files[path] !== undefined || !fileExists(join(root, path))) continue;
+      if (!options.dryRun) removeFile(root, path);
+      outcomes.push({ path, module: "core", class: "owned", status: "removed", note: "hoort alleen in de repo van het template" });
     }
   }
 

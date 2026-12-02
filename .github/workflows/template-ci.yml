@@ -1,4 +1,6 @@
-# Alleen in de repo van het template zelf: staat niet in het manifest en komt dus niet in een project.
+# Alleen voor de repo van het template zelf. "Use this template" kopieert de hele repo, dus dit bestand
+# komt toch in elk nieuw project; daarom draait elke job alleen in een repo die zelf een template is
+# (`is_template`), en haalt `template:apply` het bestand in een project weg (1.15.0).
 name: Template
 
 # Ook op `release/next`: een directe push daarheen hoort niet buiten de gouden test om te lopen.
@@ -23,6 +25,7 @@ permissions:
 
 jobs:
   golden:
+    if: github.event.repository.is_template
     name: Gouden project uit ${{ matrix.example }}
     runs-on: ubuntu-latest
     strategy:
@@ -47,6 +50,7 @@ jobs:
         run: node template/ci/golden.mjs ${{ matrix.example }}
 
   hygiene:
+    if: github.event.repository.is_template
     name: Geen projectinhoud en geen em-dashes
     runs-on: ubuntu-latest
     steps:
@@ -59,6 +63,7 @@ jobs:
         run: node template/ci/check-template.mjs
 
   update:
+    if: github.event.repository.is_template
     name: Bijwerken van de vorige naar deze versie
     runs-on: ubuntu-latest
     steps:

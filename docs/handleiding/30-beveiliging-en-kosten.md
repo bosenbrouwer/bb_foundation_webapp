@@ -82,7 +82,7 @@ geïnstalleerd.
 | | security-guidance | claude-security |
 |---|---|---|
 | Wat | Kijkt mee terwijl Claude schrijft: bij elke bewerking een snelle zoektocht naar riskante patronen, en na elke beurt een aparte review van wat die beurt veranderde. Claude lost een vondst in dezelfde sessie op | Een scan op verzoek, van de hele repo of van een branch, met meerdere agents. Elke vondst wordt door een tweede agent nagekeken voordat hij in het rapport komt |
-| Wanneer | Altijd, vanzelf | Vóór de eerste echte gebruiker en na een grote ronde |
+| Wanneer | Altijd, vanzelf | Verplicht: de hele repo vóór de eerste echte gebruiker en daarna elke 90 dagen, je branch bij een ronde met een inlog, upload, model of tweede bedrijf (D38) |
 | Eigen regels | `.claude/claude-security-guidance.md` en `.claude/security-patterns.json`, van het template | De bestanden die je bij de opdracht noemt |
 | Nodig | Python 3.7 of hoger; voor de diepere review 3.10 | `python3` 3.9 of hoger, en een betaald abonnement op Claude |
 | Kost | De review na elke beurt is een extra aanroep, standaard op Opus, en telt mee in je verbruik. Een andere keus: de variabele `SECURITY_REVIEW_MODEL` | Een volledige scan kost veel tokens, meer naarmate de repo groter is. Een scan van alleen je branch kost minder |
@@ -108,6 +108,34 @@ de marketplace `claude-plugins-official` onbekend is, voeg hem dan toe met
 repository`. Doe daarbij ook één keer `/claude-security:attack-surface-analysis`: die zoekt naar wat
 zonder inloggen bereikbaar is, naast de lijst in `lib/auth/public-paths.ts`.
 
+**Verplicht, en hoe vaak (besluit D38).**
+
+| Wanneer | Welke scan |
+|---|---|
+| Vóór de eerste echte gebruiker | De hele repo, en één keer `/claude-security:attack-surface-analysis` |
+| Daarna elke 90 dagen | De hele repo |
+| Bij een ronde die een inlog, een upload, een model of een tweede bedrijf toevoegt | Je branch, vóór de pull request |
+| Bij een grote release, als je wilt | Daarnaast de audit van Cloudflare (hieronder) |
+
+**Vastleggen.** Na elke scan een rij in het blok Beveiligingsscans van `docs/veiligheid.md`: de datum,
+de commit, de soort (`repo`, `branch` of `cloudflare`), het aantal vondsten en het besluit. Zet daar
+ook **Live sinds** op de datum van de eerste echte gebruiker. `pnpm check:scan` leest het blok: vóór de
+livegang een waarschuwing, daarna rood als de scan van de hele repo ontbreekt of ouder is dan 90
+dagen, en twee weken vooraf een seintje. Dan faalt ook `pnpm smoke:prod`, tenzij je met
+`pnpm smoke:prod -- --zonder-scan="reden"` zegt waarom het nu niet kan.
+
+Een project van vóór 1.15.0 heeft het blok nog niet, want `docs/veiligheid.md` is een seed. Zet het
+erin, boven `## Afspraken`:
+
+```markdown
+## Beveiligingsscans
+
+Live sinds: nog niet
+
+| Datum | Commit | Scan | Vondsten | Besluit |
+|---|---|---|---|---|
+```
+
 **Wat je ermee doet.**
 
 - Het rapport staat in een map `CLAUDE-SECURITY-<tijdstip>/` in je project. Die staat in
@@ -119,12 +147,33 @@ zonder inloggen bereikbaar is, naast de lijst in `lib/auth/public-paths.ts`.
 - `docs/dreigingsmodel.md` is het enige dreigingsmodel. Laat `/claude-security:threat-model` geen
   tweede maken; noem het bestaande bij elke scan.
 
+**De audit van Cloudflare, bij een grote release (een keuze).** Een tweede blik met een andere
+werkwijze: zes fasen, en een rapport volgens een vast schema. Doe hem bij een grote release: de
+eerste livegang, een nieuwe eerste positie in de versie, of een ronde die een inlog, een upload, een
+model of een tweede bedrijf toevoegt.
+
+- Hij komt niet uit de officiële marketplace van Anthropic. Het template levert hem daarom niet mee,
+  en Claude installeert hem niet (besluit D34). Installeer hem zelf, op je eigen account en niet in de
+  repo, nadat je `SKILL.md` en de scripts in `https://github.com/cloudflare/security-audit-skill` hebt
+  gelezen. Op het moment van schrijven gaat dat zo; volg de README van die repo als hij afwijkt:
+
+  ```text
+  npx skills add https://github.com/cloudflare/security-audit-skill --skill security-audit -a claude-code -g
+  ```
+
+- Start hem in Claude Code met `/security-audit`, en noem `docs/dreigingsmodel.md` en
+  `docs/veiligheid.md` erbij.
+- Schrijft hij een rapport in je project, zet die map dan in `.gitignore`, net als bij claude-security.
+- Leg hem vast als rij met de soort `cloudflare`. Hij vervangt de scan van de hele repo met
+  claude-security niet.
+
 **Wat het niet doet.**
 
 - Beide plugins lezen de code. Een draaiende site testen ze niet; daarvoor is een beveiligingsronde
   tegen een lokale productiebuild (besluit D32).
-- Ze houden niets tegen: geen bewerking en geen commit. De harde poorten blijven de huisregels, de
-  CI en `pnpm check:public`.
+- De plugins houden niets tegen: geen bewerking en geen commit. Wat wel aan de bel trekt, is
+  `pnpm check:scan` en de rooktest, als de tool live is zonder geldige scan. De harde poorten blijven
+  de huisregels, de CI en `pnpm check:public`.
 - De plugin heeft een eigen job voor GitHub Actions. Het template zet die niet aan: hij vraagt een
   API-sleutel, en in een openbare repo is zijn rapport voor iedereen te lezen (D33).
 

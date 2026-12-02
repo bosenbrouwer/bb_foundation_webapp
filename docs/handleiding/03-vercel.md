@@ -120,7 +120,7 @@ twijfelt.
 
 - Een pull request krijgt binnen een paar minuten een preview-adres en een groene check. Vanaf
   `release/next` is dat altijd hetzelfde adres (09).
-- Een merge naar `main` zet een nieuwe deploy op productie, en het inlogscherm toont de nieuwe versie.
+- Een merge naar `main` zet een nieuwe deploy op productie, en na het inloggen toont de rail de nieuwe versie.
 - **Settings, Functions** zegt fra1; **Settings, Cron Jobs** toont de crons uit `vercel.json`. Kijk
   dat na de eerste deploy echt na: zonder regio in de repo kiest Vercel er een buiten Europa (les
   L-VRC-09). In Neon staat de regio op de Overview van het project.
