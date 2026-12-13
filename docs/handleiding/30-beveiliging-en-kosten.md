@@ -67,8 +67,8 @@ zodat je het in een kwartier kunt nalopen. Doe dat maandelijks (kosten en verval
 - [ ] Het herstelvenster van Neon is bekend (op Free hoogstens zes uur, stand oktober 2026), en er
       staat een tweede kopie buiten Neon, met één geprobeerde terugzet en de duur erbij. Zonder dat
       is de tool niet klaar voor echte gegevens. Een module die dat doet, levert het template nog niet.
-- [ ] Vóór de eerste echte gebruiker, en daarna na elke grote ronde: een scan met Claude Security,
-      met `docs/dreigingsmodel.md` erbij, en elke vondst met een besluit (hieronder).
+- [ ] Vóór de eerste echte gebruiker, en daarna elke 90 dagen: een scan van de hele repo met Claude
+      Security, met `docs/dreigingsmodel.md` erbij, en elke vondst met een besluit (hieronder).
 - [ ] Op elke laptop alleen plugins uit de officiële marketplace, en waar het kan dwingt een beheerde
       instelling dat af (hieronder, "Plugins, hooks en MCP-servers die je installeert").
 
@@ -87,16 +87,24 @@ geïnstalleerd.
 | Nodig | Python 3.7 of hoger; voor de diepere review 3.10 | `python3` 3.9 of hoger, en een betaald abonnement op Claude |
 | Kost | De review na elke beurt is een extra aanroep, standaard op Opus, en telt mee in je verbruik. Een andere keus: de variabele `SECURITY_REVIEW_MODEL` | Een volledige scan kost veel tokens, meer naarmate de repo groter is. Een scan van alleen je branch kost minder |
 
-**Installeren, één keer per kloon.** In een terminal in de map van het project:
+**Installeren, één keer per kloon.** Typ in het paneel van Claude Code `/plugins`. Zoek in het venster
+**Manage plugins** naar `security-guidance` en naar `claude-security`, allebei uit
+`claude-plugins-official`, en installeer ze voor dit project. Dat werkt ook als de opdracht `claude`
+in je terminal niet bestaat, zoals bij wie alleen de extensie van VS Code heeft. Met de opdracht in de
+terminal kan het ook zo, in de map van het project:
 
 ```text
 claude plugin install security-guidance@claude-plugins-official --scope project
 claude plugin install claude-security@claude-plugins-official --scope project
 ```
 
-In VS Code kan het ook via het venster **Manage plugins** van Claude Code. Meldt Claude Code dat
-de marketplace `claude-plugins-official` onbekend is, voeg hem dan toe met
+Meldt Claude Code dat de marketplace `claude-plugins-official` onbekend is, voeg hem dan toe met
 `/plugin marketplace add anthropics/claude-plugins-official` en probeer het opnieuw.
+
+**Python, vooraf.** Typ in de terminal `python3 --version`. Zie je 3.9 of hoger, dan is het goed. Op
+Windows opent die opdracht soms de Microsoft Store of geeft hij een fout: dan staat Python er nog
+niet. Installeer het, sluit VS Code en open het opnieuw, en kijk nog een keer. Zonder Python start de
+scan niet.
 
 **Een scan op je branch**, op `release/next`, voordat je de pull request opent:
 
@@ -104,9 +112,20 @@ de marketplace `claude-plugins-official` onbekend is, voeg hem dan toe met
 /claude-security scan my branch, and read docs/dreigingsmodel.md and docs/veiligheid.md first
 ```
 
-**Een scan van de hele repo**, vóór de eerste echte gebruiker: dezelfde opdracht met `scan this
-repository`. Doe daarbij ook één keer `/claude-security:attack-surface-analysis`: die zoekt naar wat
-zonder inloggen bereikbaar is, naast de lijst in `lib/auth/public-paths.ts`.
+**Een scan van de hele repo**, vóór de eerste echte gebruiker en daarna elke 90 dagen, in de
+grondigste stand:
+
+```text
+/claude-security scan this repository with --effort high, and read docs/dreigingsmodel.md and docs/veiligheid.md first
+```
+
+`--effort high` laat de scan de repo in meer onderdelen splitsen en zet op elk onderdeel een tweede
+onderzoeker. Dat kost meer tokens dan de standaard, en voor deze scan is dat de bedoeling. Stopt de
+scan halverwege, bijvoorbeeld op de limiet van je abonnement, dan gaat hij verder met
+`/claude-security continue the scan`.
+
+Doe daarbij één keer `/claude-security:attack-surface-analysis`: die zoekt naar wat zonder inloggen
+bereikbaar is, naast de lijst in `lib/auth/public-paths.ts`. Leg hem vast als soort `attack-surface`.
 
 **Verplicht, en hoe vaak (besluit D38).**
 
@@ -118,7 +137,9 @@ zonder inloggen bereikbaar is, naast de lijst in `lib/auth/public-paths.ts`.
 | Bij een grote release, als je wilt | Daarnaast de audit van Cloudflare (hieronder) |
 
 **Vastleggen.** Na elke scan een rij in het blok Beveiligingsscans van `docs/veiligheid.md`: de datum,
-de commit, de soort (`repo`, `branch` of `cloudflare`), het aantal vondsten en het besluit. Zet daar
+de commit, de soort (`repo`, `branch`, `attack-surface` of `cloudflare`), het aantal vondsten en het
+besluit. Ontbreekt een rij `attack-surface`, dan zegt `pnpm check:scan` dat erbij als raad, zonder
+rood te worden. Zet daar
 ook **Live sinds** op de datum van de eerste echte gebruiker. `pnpm check:scan` leest het blok: vóór de
 livegang een waarschuwing, daarna rood als de scan van de hele repo ontbreekt of ouder is dan 90
 dagen, en twee weken vooraf een seintje. Dan faalt ook `pnpm smoke:prod`, tenzij je met

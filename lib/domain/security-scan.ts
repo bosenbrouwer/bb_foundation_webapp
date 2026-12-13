@@ -7,13 +7,17 @@
  *
  * Wat het oordeel betekent: `fail` alleen als de tool live is en de scan ontbreekt of verlopen is, of
  * als het blok er niet staat. Vóór de livegang is het een waarschuwing.
+ *
+ * De analyse van het aanvalsoppervlak (`attack-surface`) hoort één keer vóór de livegang. Ontbreekt
+ * hij, dan zegt het oordeel dat erbij (`advice`), maar het wordt er niet rood van: het is een tweede
+ * blik naast de scan, geen vervanging.
  */
 
 export const SCAN_HEADING = "## Beveiligingsscans";
 export const CADENCE_DAYS = 90;
 /** Zo lang van tevoren meldt het oordeel dat de volgende scan eraan komt. */
 export const NOTICE_DAYS = 14;
-export const SCAN_KINDS = ["repo", "branch", "cloudflare"] as const;
+export const SCAN_KINDS = ["repo", "branch", "attack-surface", "cloudflare"] as const;
 export type ScanKind = (typeof SCAN_KINDS)[number];
 
 export interface ScanRow {
@@ -39,7 +43,12 @@ export interface ScanVerdict {
   readonly lastRepoScan: ScanRow | undefined;
   readonly dueOn: string | null;
   readonly message: string;
+  /** Een raad die het oordeel niet verandert, of null. Nu alleen: de analyse van het aanvalsoppervlak ontbreekt. */
+  readonly advice: string | null;
 }
+
+export const ATTACK_SURFACE_ADVICE =
+  "Er is geen analyse van het aanvalsoppervlak vastgelegd (soort attack-surface). Die hoort één keer vóór de eerste echte gebruiker: /claude-security:attack-surface-analysis (handleiding 30). Dit is een raad en geen fout.";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -100,6 +109,7 @@ export function evaluateScans(text: string | undefined, today: string): ScanVerd
     lastRepoScan: undefined,
     dueOn: null,
     message,
+    advice: null,
     ...rest,
   });
   if (text === undefined) return verdict("fail", "docs/veiligheid.md ontbreekt; zonder die lijst is niet te zien of er een beveiligingsscan was.");
@@ -108,15 +118,16 @@ export function evaluateScans(text: string | undefined, today: string): ScanVerd
     return verdict("fail", `In docs/veiligheid.md ontbreekt het blok "${SCAN_HEADING.slice(3)}". Neem het over uit handleiding 30 en vul in wanneer de tool live ging.`);
   }
   const liveSince = log.liveSince !== null && log.liveSince <= today ? log.liveSince : null;
+  const advice = log.rows.some((row) => row.kind === "attack-surface" && row.date <= today) ? null : ATTACK_SURFACE_ADVICE;
   const repoScans = log.rows.filter((row) => row.kind === "repo" && row.date <= today).sort((a, b) => a.date.localeCompare(b.date));
   const last = repoScans[repoScans.length - 1];
   if (last === undefined) {
     return liveSince === null
-      ? verdict("warning", "Nog geen scan van de hele repo vastgelegd. Die hoort vóór de eerste echte gebruiker (handleiding 30).")
-      : verdict("fail", `De tool is live sinds ${liveSince}, maar er is geen scan van de hele repo vastgelegd. Draai /claude-security en leg de scan vast (handleiding 30).`, { liveSince });
+      ? verdict("warning", "Nog geen scan van de hele repo vastgelegd. Die hoort vóór de eerste echte gebruiker (handleiding 30).", { advice })
+      : verdict("fail", `De tool is live sinds ${liveSince}, maar er is geen scan van de hele repo vastgelegd. Draai /claude-security en leg de scan vast (handleiding 30).`, { liveSince, advice });
   }
   const dueOn = addDays(last.date, CADENCE_DAYS);
-  const rest = { liveSince, lastRepoScan: last, dueOn };
+  const rest = { liveSince, lastRepoScan: last, dueOn, advice };
   if (today > dueOn) {
     const message = `De laatste scan van de hele repo was op ${last.date}; de volgende had uiterlijk ${dueOn} gemoeten (elke ${CADENCE_DAYS} dagen).`;
     return liveSince === null ? verdict("warning", message, rest) : verdict("fail", message, rest);
