@@ -21,6 +21,7 @@ export function EntraSignIn() {
         className="mt-4"
         action={async () => {
           "use server";
+          // session-first: inloggen heeft nog geen sessie. De action stuurt alleen door naar Microsoft.
           await signIn(ENTRA_PROVIDER_ID, { redirectTo: PROJECT.homePath });
         }}
       >

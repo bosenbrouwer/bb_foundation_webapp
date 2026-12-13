@@ -21,8 +21,13 @@ const SKIP = new Set([
   "test-results",
   // Kopieën van overschreven bestanden, zie pnpm template:apply --force.
   ".template-backup",
+  // Werkmappen van Claude Code: volledige kopieën van de repo. De rest van .claude/ telt wel mee.
+  ".claude/worktrees",
   // Een logo is van het merk en wordt nooit aangepast.
   "public/brand",
+  // Materiaal van de klant, zoals het is aangeleverd: het project wijzigt het niet, dus ook geen
+  // streepje of woord erin. De geheimenscan (pnpm check:secrets) kijkt er wel naar.
+  "docs/bronnen",
 ]);
 
 /** Bestandstypes waar tekstregels op van toepassing zijn. */
@@ -67,6 +72,14 @@ export async function collectFiles(root, dir = root) {
 /** Het regelnummer waarop een tekenpositie valt, één-gebaseerd. */
 export function lineAt(text, index) {
   return text.slice(0, index).split("\n").length;
+}
+
+/**
+ * Begint dit bestand met `"use server"`? Met enkele of dubbele aanhalingstekens, en met of zonder
+ * puntkomma: voor React is het allemaal dezelfde aanwijzing, dus voor de huisregels ook.
+ */
+export function isServerActionFile(text) {
+  return /^(["'])use server\1;?$/.test(firstCodeLine(text) ?? "");
 }
 
 /** De eerste regel die code is: geen lege regel en geen commentaar. */

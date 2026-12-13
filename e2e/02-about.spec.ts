@@ -24,7 +24,9 @@ test("de besluiten tonen D1 als kaart, met de stand erbij", async ({ page }) => 
 
   await expect(page.getByRole("heading", { name: labels.about.decisionsTitle, level: 1 })).toBeVisible();
   await expect(page.getByText("D1", { exact: true })).toBeVisible();
-  await expect(page.getByText(/D\d+\.$/)).toBeVisible();
+  /* De regel met de stand eindigt op het hoogste nummer. `first()`: een besluit dat naar een ander
+     besluit verwijst, eindigt ook zo, en twee treffers zijn voor Playwright een fout. */
+  await expect(page.getByText(/D\d+\.$/).first()).toBeVisible();
 });
 
 test("de roadmap is te lezen, en /about stuurt door", async ({ page }) => {

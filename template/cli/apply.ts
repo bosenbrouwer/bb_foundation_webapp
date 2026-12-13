@@ -19,6 +19,7 @@ const LABELS: Record<FileStatus, string> = {
   "seed-newer": "nieuwere opzet",
   "skipped-modified": "OVERGESLAGEN gewijzigd",
   adopted: "overgenomen",
+  "adopted-changed": "OVERGENOMEN, template veranderd",
   removed: "verwijderd",
 };
 

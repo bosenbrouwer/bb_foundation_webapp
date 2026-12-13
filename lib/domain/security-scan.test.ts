@@ -66,6 +66,24 @@ describe("de verplichte beveiligingsscan", () => {
     expect(evaluateScans(text.replace("Live sinds: 2026-10-01", "Live sinds: nog niet"), "2027-02-01").state).toBe("warning");
   });
 
+  it("leest de analyse van het aanvalsoppervlak als eigen soort, die niet telt voor de termijn", () => {
+    const log = parseScanLog(block("2026-11-01", ["| 2026-11-20 | a | attack-surface | 1 | dicht |"]));
+    expect(log.rows.map((row) => row.kind)).toEqual(["attack-surface"]);
+    expect(evaluateScans(block("2026-11-01", ["| 2026-11-20 | a | attack-surface | 1 | dicht |"]), "2026-12-02").state).toBe("fail");
+  });
+
+  it("raadt de analyse van het aanvalsoppervlak aan als die ontbreekt, zonder het oordeel te veranderen", () => {
+    const repoOnly = block("2026-10-01", ["| 2026-11-02 | b | repo | 0 | |"]);
+    const without = evaluateScans(repoOnly, "2026-12-02");
+    expect(without.state).toBe("ok");
+    expect(without.advice).toContain("attack-surface");
+    const both = evaluateScans(block("2026-10-01", ["| 2026-11-02 | b | repo | 0 | |", "| 2026-11-03 | b | attack-surface | 0 | |"]), "2026-12-02");
+    expect(both.state).toBe("ok");
+    expect(both.advice).toBeNull();
+    expect(evaluateScans(block("nog niet"), "2026-12-02").advice).toContain("attack-surface");
+    expect(evaluateScans(undefined, "2026-12-02").advice).toBeNull();
+  });
+
   it("negeert een scan met een datum in de toekomst", () => {
     expect(evaluateScans(block("2026-11-01", ["| 2027-01-10 | a | repo | 0 | |"]), "2026-12-02").state).toBe("fail");
   });

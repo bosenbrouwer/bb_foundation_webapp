@@ -5,6 +5,7 @@
  */
 import { readConfig } from "../lib/config";
 import { formatProblems } from "../lib/dsl";
+import { readLock } from "../lib/lock";
 import { loadManifest } from "../lib/manifest";
 import { generateAll, writeGenerated } from "../generators";
 
@@ -21,9 +22,18 @@ export function generate(root: string): number {
     return 1;
   }
 
-  const result = writeGenerated(root, generateAll(report.config, manifest));
+  /* Een gegenereerd bestand dat het project heeft overgenomen, is van het project: apply slaat het over, en dit dus ook. */
+  const adopted = new Set(readLock(root)?.adopted ?? []);
+  const files = generateAll(report.config, manifest);
+  const result = writeGenerated(
+    root,
+    files.filter((file) => !adopted.has(file.path)),
+  );
   for (const path of result.written) console.log(`  geschreven   ${path}`);
   for (const path of result.unchanged) console.log(`  ongewijzigd  ${path}`);
+  for (const file of files) {
+    if (adopted.has(file.path)) console.log(`  overgenomen  ${file.path}  (van het project; niet overschreven. Wat de configuratie hier verandert, zet je er zelf in)`);
+  }
   console.log(result.written.length === 0 ? "\nAlles was al actueel." : `\n${result.written.length} bestand(en) geschreven. Draai pnpm check:contrast en pnpm typecheck.`);
   return 0;
 }

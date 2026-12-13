@@ -16,6 +16,19 @@ concurrency:
 permissions:
   contents: read
 
+# Node geeft zichzelf standaard ongeveer 2 GB. De typecheck van een groot project (duizenden bestanden,
+# honderden tabellen) heeft meer nodig en stopt dan met "JavaScript heap out of memory". 6 GB past
+# op de standaardrunner van GitHub, ook bij een privérepo. Een project stelt het bij met de
+# repo-variabele CI_NODE_OPTIONS (Settings, Secrets and variables, Actions, Variables), zonder dit
+# bestand over te nemen.
+#
+# Dezelfde weg voor drizzle-kit: de driftcontrole geeft hem een minuut, en een schema met honderden
+# tabellen heeft meer nodig. De repo-variabele DRIZZLE_KIT_TIMEOUT_MS (in milliseconden) stelt dat bij;
+# zonder variabele blijft het een minuut.
+env:
+  NODE_OPTIONS: ${{ vars.CI_NODE_OPTIONS || '--max-old-space-size=6144' }}
+  DRIZZLE_KIT_TIMEOUT_MS: ${{ vars.DRIZZLE_KIT_TIMEOUT_MS }}
+
 # Elke action staat op een volledige commit-SHA met de versie als commentaar, en niet op een tag als
 # `@v4`: een tag kan de eigenaar stil laten wijzen naar andere code, zoals bij de aanvallen op
 # trivy-action en kics-github-action. Dependabot (github-actions) werkt de SHA en het commentaar samen

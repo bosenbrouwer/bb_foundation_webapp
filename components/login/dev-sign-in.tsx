@@ -24,6 +24,7 @@ export function DevSignIn() {
         className="mt-4 flex flex-col gap-3"
         action={async (formData: FormData) => {
           "use server";
+          // session-first: inloggen heeft nog geen sessie. De dev-login weigert buiten APP_ENV=local.
           await signIn(DEV_LOGIN_PROVIDER_ID, {
             email: String(formData.get("email") ?? ""),
             roles: String(formData.get("roles") ?? ""),

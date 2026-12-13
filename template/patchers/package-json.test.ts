@@ -1,6 +1,6 @@
 /* template-owned (module core). Wordt overschreven door pnpm template:update; wijzig dit bestand niet. */
 import { describe, expect, it } from "vitest";
-import { patchPackageJson, type PackageJsonDesired, type PackageJsonManaged } from "./package-json";
+import { patchPackageJson, SKIPPED_PIN_NOTE, type PackageJsonDesired, type PackageJsonManaged } from "./package-json";
 
 const desired: PackageJsonDesired = {
   packageManager: "pnpm@11.20.0",
@@ -73,7 +73,14 @@ describe("package.json", () => {
     const parsed = JSON.parse(result.text) as { dependencies: Record<string, string> };
     expect(parsed.dependencies.next).toBe("16.4.0");
     expect(result.warnings).toEqual(["next: het template verwacht 16.3.6, het project houdt 16.4.0 (template.skipDependencies)"]);
+    expect(result.warnings[0]?.endsWith(SKIPPED_PIN_NOTE)).toBe(true);
     expect(result.managed.dependencies).toEqual({ react: "19.2.8" });
+    expect(result.repinned).toEqual([]);
+  });
+
+  it("noemt de pakketten waarvan de versie is teruggezet, zodat verify de uitweg kan wijzen", () => {
+    const project = JSON.stringify({ name: "x", private: true, dependencies: { next: "16.4.0", react: "19.2.8" } });
+    expect(patchPackageJson(project, desired, none, options).repinned).toEqual(["next"]);
   });
 
   it("verhuist een pakket naar de juiste sectie en zet een pin terug met uitleg", () => {
@@ -86,6 +93,7 @@ describe("package.json", () => {
     expect(result.changes).toContain("react verhuisd naar dependencies");
     expect(result.warnings).toEqual(["next was door het project op 16.3.0 gezet en is teruggezet naar 16.3.6; zet het pakket in template.skipDependencies als dat bewust was"]);
     expect(result.installNeeded).toBe(true);
+    expect(result.repinned).toEqual(["next"]);
   });
 
   it("gooit bij ongeldige JSON met de bestandsnaam", () => {

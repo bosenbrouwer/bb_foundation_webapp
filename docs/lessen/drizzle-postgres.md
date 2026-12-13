@@ -314,3 +314,42 @@ persoon en een extern systeem als eigen tabel met een foreign key naar `users` e
 indexen (één op één), zodat het register en het anonimiseren hem vanzelf kennen.
 
 **Afgedwongen door.** Alleen afspraak, en de review van elke migratie met een enum erin.
+
+## L-DRZ-19 Een tabel die niet in de schema-index staat, gooit drizzle-kit weg, zonder vraag
+
+**Symptoom.** Een project met een module die al tabellen had, werkte bij over twee schemasprongen
+tegelijk (de kern en die module). De gegenereerde migratie van de kern bevatte `DROP TABLE ...
+CASCADE` voor elke tabel van de module, en `pnpm db:deploy` voert dat op productie uit.
+
+**Oorzaak.** `template:apply` genereert per module een eigen migratie en zet daarvoor een tijdelijke
+schema-index neer. Die index liet elke module weg die nog een sprong moest maken, ook een module die
+al tabellen had. drizzle-kit vergelijkt de index met de laatste snapshot: een tabel die in de
+snapshot staat en niet in de index, is voor hem verwijderd. Daar hoort geen vraag bij en de exitcode
+is 0.
+
+**Regel.** Uit de index valt alleen een module die nog geen tabellen heeft. En een migratie die het
+template genereert, mag nooit een tabel weggooien: staat er `DROP TABLE` in, dan stopt apply vóór de
+lock wordt geschreven. Lees een gegenereerde migratie altijd na op `DROP`.
+
+**Afgedwongen door.** `indexAtStart` en `assertNoDroppedTables` in `template/lib/drizzle.ts`, met
+hun tests (v1.15.1).
+
+## L-DRZ-20 drizzle-kit nummert naar het journal, en de migratieloop kiest op het tijdstempel
+
+**Symptoom.** Twee gevallen met dezelfde wortel. Een nieuwe migratie overschreef een snapshot die al
+bestond, waarna elke volgende `generate` "collision" meldde. En na een merge van twee branches met
+elk een migratie stond één van de twee nooit op productie, zonder foutmelding.
+
+**Oorzaak.** drizzle-kit kiest het nummer van een nieuwe migratie uit de `idx` van de laatste regel
+in `meta/_journal.json`, niet uit de bestandsnamen. Loopt de nummering van de bestanden daarop voor,
+dan bestaat het volgende nummer al. De migratieloop past toe wat een later tijdstempel (`when`)
+heeft dan de laatst toegepaste migratie: een migratie die na de merge onderaan staat met een ouder
+tijdstempel, slaat hij over.
+
+**Regel.** Het journal is de waarheid over de volgorde: de `idx` van de laatste regel is het hoogste
+nummer dat bestaat, en `when` loopt op van boven naar beneden. Na een merge met twee migraties zet je
+het tijdstempel van de onderste op nu, vóór hij op een gedeelde database komt.
+
+**Afgedwongen door.** Regel 7 en 8 van `pnpm check:migrations` (`scripts/lib/migration-rules.mjs`),
+de weigering vooraf in `pnpm db:generate` en `pnpm check:drift`, en `assertNumberingFree` in
+`template/lib/drizzle.ts` (v1.15.1).

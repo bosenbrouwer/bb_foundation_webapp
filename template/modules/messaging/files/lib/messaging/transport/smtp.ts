@@ -6,7 +6,7 @@
  * docs/handleiding/20b-smtp.md.
  */
 import { createTransport, type Transporter } from "nodemailer";
-import type { MailMessage, MailTransport } from "./types";
+import type { MailTransport } from "./types";
 
 const REQUIRED = ["SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"] as const;
 

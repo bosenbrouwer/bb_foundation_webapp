@@ -38,6 +38,18 @@ export function verifyProject(root: string): VerifyResult {
     problems.push(`De lock zegt template ${lock.version}, het manifest zegt ${manifest.version}. Draai pnpm template:apply.`);
   }
 
+  /*
+   * Een module die in de lock op een lagere schemaversie staat dan het template: apply schreef de
+   * nieuwe schemabestanden al, maar de migratie is nog niet gegenereerd (node_modules ontbrak). De
+   * lock noemt dan wel de nieuwe versie van het template, en zonder deze regel was alles groen.
+   */
+  for (const [name, state] of Object.entries(lock.modules)) {
+    const wanted = manifest.modules[name]?.schemaVersion ?? 0;
+    if (state.schemaVersion < wanted) {
+      problems.push(`Module ${name} staat in de lock op schemaversie ${state.schemaVersion}, het template op ${wanted}: de migratie is nog niet gegenereerd. Draai pnpm install en daarna pnpm template:apply.`);
+    }
+  }
+
   const report = readConfig(root, manifest);
   if (report.config === undefined) {
     problems.push(...report.errors.map((problem) => `project.config.json ${problem.path}: ${problem.message}`));
@@ -110,6 +122,13 @@ export function verifyProject(root: string): VerifyResult {
   );
   checked += 1;
   for (const change of packageResult.changes) problems.push(`package.json: ${change} (draai pnpm template:apply)`);
+  /* Een hogere versie kan bewust zijn, zoals een beveiligingsupdate van Dependabot. Terugzetten is dan
+     het verkeerde advies: het project zegt in de config dat het die versie zelf bepaalt. */
+  if (packageResult.repinned.length > 0) {
+    problems.push(
+      `package.json: wijkt de versie van ${packageResult.repinned.join(", ")} bewust af van het template (bijvoorbeeld een beveiligingsupdate), zet het pakket dan in template.skipDependencies van project.config.json in plaats van template:apply te draaien, want die zet de versie terug`,
+    );
+  }
 
   const crons = active.flatMap((name) => manifest.modules[name]?.merge.vercelJson.crons ?? []);
   const vercelResult = patchVercelJson(text("vercel.json"), { defaults: { regions: [config.hosting.region] }, crons }, lock.merged.vercelCrons, [...config.template.keepCrons]);

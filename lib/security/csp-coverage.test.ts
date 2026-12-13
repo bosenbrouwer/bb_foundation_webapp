@@ -20,6 +20,10 @@ const covered = (path: string): boolean => matcher.test(path);
 
 describe("de matcher van de proxy", () => {
   it("is uit proxy.ts te lezen", () => {
+    expect(
+      source,
+      'De matcher van proxy.ts is niet te lezen. Deze test zoekt hem als één tekst tussen dubbele aanhalingstekens op een eigen regel, die begint met /((?! en eindigt op een komma, zoals in het template. Is proxy.ts overgenomen en anders opgemaakt (enkele aanhalingstekens, de matcher op één regel met "matcher:", een variabele), zet hem dan terug in die vorm: een matcher die deze test niet kan lezen, kan hij ook niet bewaken.',
+    ).not.toBe("");
     expect(source).toContain("(?!_next/static|_next/image|");
   });
 

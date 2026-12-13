@@ -45,7 +45,7 @@ export async function processJobs(db: DbOrTransaction, options: RunOptions = {})
     const key = handlerKey(job.system, job.operation);
     const handler = handlers[key];
     if (handler === undefined) {
-      await markFailed(db, job.id, `no handler for ${key}; add it to lib/jobs/handlers.ts`, Number.MAX_SAFE_INTEGER);
+      await markFailed(db, job.id, `no handler for ${key}; add it to lib/jobs/handlers.ts`, job.attempts, true);
       failed += 1;
       continue;
     }

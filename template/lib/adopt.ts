@@ -49,7 +49,9 @@ export function adoptFile(root: string, path: string, options: { remove: boolean
 
   const files = { ...lock.files };
   delete files[path];
-  writeLock(root, { ...lock, files, adopted: lock.adopted.includes(path) ? lock.adopted : [...lock.adopted, path] });
+  /* De versie van het template waar dit bestand van afstamt: verandert het template hem later, dan meldt een update dat. */
+  const adoptedSource = entry === undefined ? lock.adoptedSource : { ...lock.adoptedSource, [path]: entry.hash };
+  writeLock(root, { ...lock, files, adopted: lock.adopted.includes(path) ? lock.adopted : [...lock.adopted, path], adoptedSource });
 
   return { path, removed: options.remove, headerChanged };
 }

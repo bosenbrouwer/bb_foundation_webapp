@@ -1,6 +1,6 @@
 /* template-owned (module core). Wordt overschreven door pnpm template:update; wijzig dit bestand niet. */
 import { describe, expect, it } from "vitest";
-import { concretePath, judgeCron, judgeGate, judgeInside, locationPath, SAMPLE_ID, targetsFromManifest, type Target } from "./public-sweep";
+import { concretePath, isMetadataFile, judgeCron, judgeCsp, judgeGate, judgeInside, locationPath, missingHeaders, SAMPLE_ID, skipsProxy, targetsFromManifest, type Target } from "./public-sweep";
 
 const LIST = ["/sign-in", "/api/auth", "/api/cron"];
 const isPublic = (path: string): boolean => LIST.some((entry) => path === entry || path.startsWith(`${entry}/`));
@@ -30,6 +30,39 @@ describe("de adressen uit de build", () => {
     expect(byPath.get("/sign-in")).toMatchObject({ kind: "page", open: true });
     expect(byPath.get(`/api/files/${SAMPLE_ID}`)).toMatchObject({ kind: "route", open: false, route: "/api/files/[id]" });
     expect(byPath.get("/api/cron/prune")).toMatchObject({ kind: "route", open: true });
+  });
+
+  it("houden een eigen route die op een extensie eindigt in de ronde, en laten alleen de metadatabestanden vallen", () => {
+    const withFiles = {
+      ...manifest,
+      "/api/export/orders.csv/route": "/api/export/orders.csv",
+      "/api/reports/overview.pdf/route": "/api/reports/overview.pdf",
+      "/robots.txt/route": "/robots.txt",
+      "/sitemap.xml/route": "/sitemap.xml",
+      "/manifest.webmanifest/route": "/manifest.webmanifest",
+      "/favicon.ico/route": "/favicon.ico",
+      "/blog/[slug]/opengraph-image.png/route": "/blog/[slug]/opengraph-image.png",
+      "/apple-icon.png/route": "/apple-icon.png",
+    };
+    const paths = targetsFromManifest(withFiles, isPublic).map((target) => target.path);
+    expect(paths).toContain("/api/export/orders.csv");
+    expect(paths).toContain("/api/reports/overview.pdf");
+    for (const dropped of ["/robots.txt", "/sitemap.xml", "/manifest.webmanifest", "/favicon.ico", "/apple-icon.png", "/icon.png"]) expect(paths).not.toContain(dropped);
+    expect(paths.some((path) => path.endsWith("opengraph-image.png"))).toBe(false);
+  });
+
+  it("kennen de metadatabestanden op hun naam, niet op hun extensie", () => {
+    for (const name of ["/icon.png", "/icon1.svg", "/favicon.ico", "/apple-icon.jpg", "/a/b/twitter-image.jpeg", "/opengraph-image2.gif", "/robots.txt", "/sitemap.xml", "/manifest.json"]) expect(isMetadataFile(name), name).toBe(true);
+    for (const name of ["/api/data.json", "/api/export/orders.csv", "/reports/overview.pdf", "/api/icon.pdf", "/api/robots.txt.bak", "/home"]) expect(isMetadataFile(name), name).toBe(false);
+  });
+
+  it("weten welk adres de matcher van de proxy overslaat", () => {
+    const extensions = ["json", "pdf", "js"];
+    expect(skipsProxy("/api/reports/overview.pdf", extensions)).toBe(true);
+    expect(skipsProxy("/api/data.JSON", extensions)).toBe(true);
+    expect(skipsProxy("/api/export/orders.csv", extensions)).toBe(false);
+    expect(skipsProxy("/api/files/x", extensions)).toBe(false);
+    expect(skipsProxy("/iets.pdf/meer", extensions)).toBe(false);
   });
 
   it("vullen elk dynamisch stuk met een waarde", () => {
@@ -94,6 +127,32 @@ describe("het oordeel voorbij de poort", () => {
     expect(judgeInside([{ status: 307, location: "/a" }, { status: 307, location: "/b" }], isPublic)).toContain("blijft doorsturen");
     expect(judgeInside([{ status: 307, location: "external" }, { status: 200, location: null }], isPublic)).toContain("ander adres");
     expect(judgeInside([], isPublic)).toBe("geen antwoord");
+  });
+});
+
+describe("het oordeel over de CSP op een antwoord", () => {
+  const policy = "default-src 'self'; script-src 'self' 'nonce-abc123+/=' 'strict-dynamic'";
+
+  it("eist op een pagina een CSP met een nonce, ook op een doorverwijzing", () => {
+    expect(judgeCsp({ status: 200, location: null, csp: policy, html: true }, true)).toBeUndefined();
+    expect(judgeCsp({ status: 307, location: "/sign-in", csp: policy, html: false }, true)).toBeUndefined();
+    expect(judgeCsp({ status: 307, location: "/sign-in", csp: null, html: false }, true)).toMatch(/geen Content-Security-Policy/);
+    expect(judgeCsp({ status: 200, location: null, html: true }, true)).toMatch(/geen Content-Security-Policy/);
+    expect(judgeCsp({ status: 200, location: null, csp: "default-src 'self'", html: true }, true)).toMatch(/zonder nonce/);
+  });
+
+  it("eist buiten de pagina's alleen een CSP als het antwoord HTML is", () => {
+    expect(judgeCsp({ status: 401, location: null, csp: null, html: false }, false)).toBeUndefined();
+    expect(judgeCsp({ status: 200, location: null, csp: "default-src 'none'", html: true }, false)).toBeUndefined();
+    expect(judgeCsp({ status: 200, location: null, csp: null, html: true }, false)).toMatch(/HTML zonder Content-Security-Policy/);
+  });
+});
+
+describe("de vaste headers op een antwoord", () => {
+  it("noemt wat ontbreekt, los van hoofdletters in de naam van wie hem leest", () => {
+    const headers = new Headers({ "X-Frame-Options": "DENY", "x-content-type-options": "nosniff" });
+    expect(missingHeaders((name) => headers.get(name), ["X-Frame-Options", "X-Content-Type-Options"])).toEqual([]);
+    expect(missingHeaders((name) => headers.get(name), ["X-Frame-Options", "Strict-Transport-Security", "Cross-Origin-Opener-Policy"])).toEqual(["Strict-Transport-Security", "Cross-Origin-Opener-Policy"]);
   });
 });
 

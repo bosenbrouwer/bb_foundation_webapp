@@ -1,6 +1,6 @@
 /* template-owned (module core). Wordt overschreven door pnpm template:update; wijzig dit bestand niet. */
 import { describe, expect, it } from "vitest";
-import { productionTargetMessage, productionTargetVerdict, productionVerdict } from "./production-guard";
+import { e2eTargetMessage, e2eTargetVerdict, productionTargetMessage, productionTargetVerdict, productionVerdict } from "./production-guard";
 
 const PRODUCTION = "ep-orange-rain-a23iw8ef";
 const DEV = "ep-frosty-art-a2xtdozx";
@@ -23,6 +23,30 @@ describe("productionVerdict", () => {
   /* Een spatie of regeleinde achter een geplakte waarde mag de guard niet openzetten. */
   it("negeert witruimte rond de ingestelde waarde", () => {
     expect(productionVerdict(PRODUCTION, ` ${PRODUCTION}\n`)).toBe("production");
+  });
+});
+
+describe("e2eTargetVerdict", () => {
+  it("laat de suite werken op een dev-branch, met en zonder SEED_TARGET", () => {
+    expect(e2eTargetVerdict(DEV, PRODUCTION, undefined)).toBe("allowed");
+    expect(e2eTargetVerdict(DEV, PRODUCTION, ` ${DEV} `)).toBe("allowed");
+    expect(e2eTargetVerdict(DEV, undefined, "")).toBe("allowed");
+  });
+
+  it("weigert op het endpoint van productie, ook als SEED_TARGET dat endpoint noemt", () => {
+    expect(e2eTargetVerdict(PRODUCTION, PRODUCTION, undefined)).toBe("production");
+    expect(e2eTargetVerdict(PRODUCTION, PRODUCTION, PRODUCTION)).toBe("production");
+  });
+
+  it("weigert op een andere branch dan de bevestigde wegwerpbranch", () => {
+    expect(e2eTargetVerdict("ep-andere-branch", PRODUCTION, DEV)).toBe("elsewhere");
+  });
+
+  it("zegt in beide gevallen dat er niets is gewist", () => {
+    expect(e2eTargetMessage("production", PRODUCTION, undefined)).toContain("Er is niets gewist.");
+    const elsewhere = e2eTargetMessage("elsewhere", "ep-andere-branch", DEV);
+    expect(elsewhere).toContain("Er is niets gewist.");
+    expect(elsewhere).toContain(DEV);
   });
 });
 

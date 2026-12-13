@@ -85,6 +85,39 @@ describe("session-first", () => {
   it("negeert bestanden zonder use server", () => {
     expect(run(checkSessionFirst, "lib/x.ts", "export async function x() {\n  return 1;\n}\n")).toEqual([]);
   });
+
+  it("ziet de aanwijzing ook zonder puntkomma en met enkele aanhalingstekens", () => {
+    const body = 'export async function save(form: FormData): Promise<void> {\n  const text = String(form.get("text") ?? "");\n  void text;\n}\n';
+    expect(run(checkSessionFirst, "app/actions.ts", `"use server"\n\n${body}`)).toHaveLength(1);
+    expect(run(checkSessionFirst, "app/actions.ts", `'use server'\n\n${body}`)).toHaveLength(1);
+    expect(run(checkSessionFirst, "app/actions.ts", `/* kop */\n'use server';\n\n${body}`)).toHaveLength(1);
+    expect(run(checkServerActions, "app/actions.ts", '"use server"\n\nexport const X = 1;\n')).toHaveLength(1);
+  });
+
+  it("ziet een generieke action, ook met een beperking die zelf haakjes heeft", () => {
+    const wrong = `${header}export async function save<T extends Record<string, unknown>>(input: T): Promise<void> {\n  void input;\n  await requireActor();\n}\n`;
+    const found = run(checkSessionFirst, "app/actions.ts", wrong);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("save begint niet met de sessie");
+    const right = `${header}export async function save<T extends Record<string, unknown>>(input: T): Promise<void> {\n  const actor = await requireActor();\n  void actor;\n  void input;\n}\n`;
+    expect(run(checkSessionFirst, "app/actions.ts", right)).toEqual([]);
+  });
+
+  it("weigert een action in een component die niet met de sessie begint", () => {
+    const wrong = 'export function Knop() {\n  return (\n    <form\n      action={async (form: FormData) => {\n        "use server";\n        await remove(String(form.get("id")));\n      }}\n    />\n  );\n}\n';
+    const found = run(checkSessionFirst, "components/knop.tsx", wrong);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("components/knop.tsx:4 een action in een component begint niet met de sessie");
+    const right = 'export function Knop() {\n  return (\n    <form\n      action={async (form: FormData) => {\n        "use server"\n        const actor = await requireActor();\n        await remove(actor, String(form.get("id")));\n      }}\n    />\n  );\n}\n';
+    expect(run(checkSessionFirst, "components/knop.tsx", right)).toEqual([]);
+  });
+
+  it("laat een bewust anonieme action in een component door, maar alleen met een reden direct onder de aanwijzing", () => {
+    const withReason = 'export function Inlog() {\n  return <form action={async () => {\n    "use server";\n    // session-first: inloggen heeft nog geen sessie.\n    await signIn("x");\n  }} />;\n}\n';
+    expect(run(checkSessionFirst, "components/inlog.tsx", withReason)).toEqual([]);
+    const withoutReason = 'export function Inlog() {\n  return <form action={async () => {\n    "use server";\n    // session-first:\n    await signIn("x");\n  }} />;\n}\n';
+    expect(run(checkSessionFirst, "components/inlog.tsx", withoutReason)).toHaveLength(1);
+  });
 });
 
 describe("labels-size", () => {
@@ -397,6 +430,13 @@ describe("public-routes", () => {
     expect(run(rule, "app/api/export/route.ts", "// requireSession() komt later\nexport async function GET() { return Response.json([]); }")).toHaveLength(1);
     expect(run(rule, "app/api/export/route.ts", "export async function GET() { const actor = await requireActor(); return Response.json(await rows(actor)); }")).toEqual([]);
     expect(run(rule, "app/api/cron/nacht/route.ts", "export async function GET(request) { return run(request); }")).toEqual([]);
+  });
+
+  it("weigert ook een route zonder poort onder het afgeschermde deel: de layout draait daar niet voor", () => {
+    const found = run(rule, "app/(app)/orders/export/route.ts", "export async function GET() { return Response.json(await rows()); }");
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("beschermt een route niet");
+    expect(run(rule, "app/(app)/orders/export/route.ts", "export async function GET() { const actor = await requireActor(); return Response.json(await rows(actor)); }")).toEqual([]);
   });
 });
 

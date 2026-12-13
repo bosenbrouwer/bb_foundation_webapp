@@ -11,7 +11,8 @@ import { and, eq, lt } from "drizzle-orm";
 import { appendAuditLog, type AuditActor } from "@/lib/db/audit";
 import type { DbOrTransaction } from "@/lib/db/client";
 import { jobs } from "@/lib/db/schema";
-import { KEEP_DONE_DAYS, MAX_ATTEMPTS } from "./constants";
+import { failureOutcome } from "./attempts";
+import { KEEP_DONE_DAYS } from "./constants";
 
 export type EnqueueOutcome =
   /** Nieuw in de rij. */
@@ -72,10 +73,12 @@ export async function markWaiting(db: DbOrTransaction, id: string, reason: strin
   await db.update(jobs).set({ status: "waiting", waitingFor: shorten(reason), claimedUntil: null, updatedAt: new Date() }).where(eq(jobs.id, id));
 }
 
-/** Een mislukte poging: terug in de rij, of definitief mislukt na MAX_ATTEMPTS. */
-export async function markFailed(db: DbOrTransaction, id: string, message: string, attemptsSoFar: number): Promise<"retry" | "failed"> {
-  const attempts = attemptsSoFar + 1;
-  const final = attempts >= MAX_ATTEMPTS;
+/**
+ * Een mislukte poging: terug in de rij, of definitief mislukt na MAX_ATTEMPTS. Met `definitive` is
+ * hij meteen definitief, zoals bij een taak zonder handler.
+ */
+export async function markFailed(db: DbOrTransaction, id: string, message: string, attemptsSoFar: number, definitive = false): Promise<"retry" | "failed"> {
+  const { attempts, final } = failureOutcome(attemptsSoFar, definitive);
   await db
     .update(jobs)
     .set({ status: final ? "failed" : "pending", attempts, lastError: shorten(message), claimedUntil: null, waitingFor: null, updatedAt: new Date() })

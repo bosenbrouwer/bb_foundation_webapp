@@ -176,6 +176,7 @@ runScript(async () => {
   } else {
     check(scan.state === "fail" ? "de scan van de hele repo is gedaan en niet verlopen" : scan.message, scan.state !== "fail", `${scan.message} Kan het echt niet anders, geef dan --zonder-scan="reden" mee.`);
     if (scan.state === "warning") console.log("        Vóór de eerste echte gebruiker hoort er een scan van de hele repo (handleiding 30).");
+    if (scan.advice !== null) console.log(`        ${scan.advice}`);
   }
 
   console.log(`\n${passed} goed, ${failed} fout.`);

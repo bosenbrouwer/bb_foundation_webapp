@@ -15,6 +15,17 @@
  *
  * Daarbij: elke cronroute geeft zonder token een kale 404.
  *
+ * 3. **De headers.** Elk antwoord van een pagina draagt de Content-Security-Policy met een nonce,
+ *    ook een doorverwijzing en ook een openbare pagina; een antwoord met HTML zonder CSP is een
+ *    fout, waar het ook vandaan komt. De vaste beveiligingsheaders uit `lib/config/next-base.ts`
+ *    staan op het antwoord, en de eigen pagina's van de inlogbibliotheek dragen de vaste CSP. Een
+ *    project dat `proxy.ts` heeft overgenomen of `withTemplateDefaults` uit `next.config.ts` haalde,
+ *    ziet hier dat de headers weg zijn; een test op de configuratie ziet dat niet.
+ *
+ * Een route krijgt elke methode die schrijft (POST, PUT, PATCH, DELETE): een route met een bewaakte
+ * GET en een open DELETE is niet dicht. Een route die op de extensie van een bestand eindigt
+ * (`/api/export/orders.pdf`) komt niet langs de proxy; daar telt alleen de binnenkant.
+ *
  * **Zonder database en zonder geheimen.** De server start met een lege databaseverbinding en met
  * geheimen die dit script zelf verzint. Een pagina die zonder sessie toch de database raakt, valt
  * daardoor om en is een bevinding. Er is geen `.env.local` nodig, dus dit draait ook in de CI,
@@ -33,8 +44,10 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { SIGN_IN_PATH } from "../lib/auth/paths";
 import { isPublicPath, PROXY_GATE_ENV, PUBLIC_PATHS } from "../lib/auth/public-paths";
+import { TEMPLATE_HEADERS } from "../lib/config/next-base";
 import { fetchWithTimeout } from "../lib/integrations/http";
-import { judgeCron, judgeGate, judgeInside, locationPath, targetsFromManifest, type Seen, type Target } from "./lib/public-sweep";
+import { STATIC_FILE_EXTENSIONS, wantsNonce } from "../lib/security/csp";
+import { judgeCron, judgeCsp, judgeGate, judgeInside, locationPath, missingHeaders, skipsProxy, targetsFromManifest, type Seen, type Target, type TargetKind } from "./lib/public-sweep";
 import { runScript } from "./lib/run";
 import { SAFE_SERVER_ENV } from "./lib/safe-server-env";
 
@@ -133,29 +146,63 @@ async function startServer(extra: Readonly<Record<string, string>>): Promise<Ser
   return { base, stop, output: () => log };
 }
 
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+/** Elke methode die schrijft. Een route die er een niet kent, antwoordt met een 405. */
+const WRITE_METHODS: readonly Method[] = ["POST", "PUT", "PATCH", "DELETE"];
+const WITH_BODY: ReadonlySet<Method> = new Set<Method>(["POST", "PUT", "PATCH"]);
+
 interface Ask {
-  readonly method?: "GET" | "POST";
+  readonly method?: Method;
   readonly headers?: Readonly<Record<string, string>>;
 }
 
 async function ask(base: string, path: string, options: Ask = {}): Promise<Seen> {
   const method = options.method ?? "GET";
-  const response = await fetchWithTimeout(`${base}${path}`, { method, redirect: "manual", cache: "no-store", headers: { ...options.headers }, ...(method === "POST" ? { body: "[]" } : {}) }, TIMEOUT_MS);
+  const response = await fetchWithTimeout(`${base}${path}`, { method, redirect: "manual", cache: "no-store", headers: { ...options.headers }, ...(WITH_BODY.has(method) ? { body: "[]" } : {}) }, TIMEOUT_MS);
   await response.arrayBuffer();
-  return { status: response.status, location: locationPath(response.headers.get("location"), base) };
+  return {
+    status: response.status,
+    location: locationPath(response.headers.get("location"), base),
+    csp: response.headers.get("content-security-policy"),
+    html: (response.headers.get("content-type") ?? "").toLowerCase().startsWith("text/html"),
+  };
+}
+
+/** Eén antwoord uit een reeks, met het adres waar het op gevraagd is. */
+interface Hop extends Seen {
+  readonly path: string;
 }
 
 /** Het verzoek en elke doorverwijzing erna, met dezelfde koppen, tot het stilstaat. */
-async function follow(base: string, path: string, options: Ask = {}): Promise<Seen[]> {
-  const hops: Seen[] = [];
+async function follow(base: string, path: string, options: Ask = {}): Promise<Hop[]> {
+  const hops: Hop[] = [];
   let next = path;
   for (let hop = 0; hop < MAX_HOPS; hop += 1) {
     const seen = await ask(base, next, hop === 0 ? options : { headers: options.headers ?? {} });
-    hops.push(seen);
+    hops.push({ ...seen, path: next });
     if (seen.status < 300 || seen.status >= 400 || seen.location === null || seen.location === "external") break;
     next = seen.location;
   }
   return hops;
+}
+
+/** De matcher van de proxy slaat dit adres over: het eindigt op de extensie van een bestand. */
+const outsideProxy = (path: string): boolean => skipsProxy(path, STATIC_FILE_EXTENSIONS);
+
+/**
+ * De CSP op elk antwoord uit een reeks. Een pagina die langs de proxy kwam, draagt hem met een
+ * nonce; al het andere alleen als het HTML is. Elk adres telt één keer per ronde: het inlogscherm
+ * is het eind van bijna elke reeks.
+ */
+function checkCsp(round: Set<string>, kind: TargetKind, hops: readonly Hop[]): void {
+  for (const hop of hops) {
+    const expectsNonce = kind === "page" && wantsNonce(hop.path, false) && !outsideProxy(hop.path);
+    const key = `${String(expectsNonce)} ${hop.path}`;
+    if (round.has(key)) continue;
+    round.add(key);
+    check(`de CSP op ${hop.path}`, judgeCsp(hop, expectsNonce));
+  }
 }
 
 /* Een waardeloze cookie onder beide namen: de poort ziet een sessiecookie, de inlogbibliotheek kan er niets mee. */
@@ -166,27 +213,65 @@ async function sweepGate(base: string, closed: readonly Target[], canary: string
   const before = failures.length;
   check(`${canary} (bestaat niet)`, judgeGate({ route: canary, path: canary, kind: "page", open: false }, await ask(base, canary), SIGN_IN_PATH));
   check("/api/bestaat-niet", judgeGate({ route: "/api/bestaat-niet", path: "/api/bestaat-niet", kind: "route", open: false }, await ask(base, "/api/bestaat-niet"), SIGN_IN_PATH));
-  for (const target of closed) {
+  const gated = closed.filter((target) => !outsideProxy(target.path));
+  for (const target of gated) {
     check(`GET ${target.path}`, judgeGate(target, await ask(base, target.path), SIGN_IN_PATH));
     if (target.kind === "page") {
       check(`GET ${target.path} met de kop van een prefetch`, judgeGate(target, await ask(base, target.path, { headers: { "next-router-prefetch": "1", purpose: "prefetch" } }), SIGN_IN_PATH));
       check(`POST ${target.path} als server action`, judgeGate(target, await ask(base, target.path, { method: "POST", headers: { "next-action": "0".repeat(40), "content-type": "text/plain;charset=UTF-8" } }), SIGN_IN_PATH));
     } else {
-      check(`POST ${target.path}`, judgeGate(target, await ask(base, target.path, { method: "POST" }), SIGN_IN_PATH));
+      for (const method of WRITE_METHODS) check(`${method} ${target.path}`, judgeGate(target, await ask(base, target.path, { method }), SIGN_IN_PATH));
     }
   }
-  if (failures.length === before) console.log(`  ok    ${closed.length} adressen, en twee die niet bestaan: elke pagina wordt de inlog, elke route een 401`);
+  if (failures.length === before) console.log(`  ok    ${gated.length} adressen, en twee die niet bestaan: elke pagina wordt de inlog, elke route een 401`);
+  for (const target of closed.filter((entry) => outsideProxy(entry.path))) console.log(`  let op  ${target.path} eindigt op de extensie van een bestand en komt niet langs de proxy: alleen de binnenkant telt`);
 }
 
 async function sweepInside(base: string, closed: readonly Target[], title: string, headers: Readonly<Record<string, string>>): Promise<void> {
   console.log(`\n${title}`);
   const before = failures.length;
   const open = (path: string): boolean => isPublicPath(path);
+  const round = new Set<string>();
   for (const target of closed) {
-    check(`GET ${target.path}`, judgeInside(await follow(base, target.path, { headers }), open));
-    if (target.kind === "route") check(`POST ${target.path}`, judgeInside(await follow(base, target.path, { method: "POST", headers }), open));
+    const hops = await follow(base, target.path, { headers });
+    check(`GET ${target.path}`, judgeInside(hops, open));
+    checkCsp(round, target.kind, hops);
+    if (target.kind === "route") {
+      for (const method of WRITE_METHODS) check(`${method} ${target.path}`, judgeInside(await follow(base, target.path, { method, headers }), open));
+    }
   }
-  if (failures.length === before) console.log(`  ok    ${closed.length} adressen: elk eindigt op de inlog of weigert zelf`);
+  if (failures.length === before) console.log(`  ok    ${closed.length} adressen: elk eindigt op de inlog of weigert zelf, en elk antwoord van een pagina draagt de CSP`);
+}
+
+/**
+ * De headers op wat zonder sessie bereikbaar is: de CSP op elk openbaar adres, de vaste CSP op de
+ * eigen pagina's van de inlogbibliotheek, en de vaste beveiligingsheaders op het inlogscherm.
+ */
+async function sweepHeaders(base: string, open: readonly Target[], hasAuthRoute: boolean): Promise<void> {
+  console.log("\n4. De headers op wat openbaar is");
+  const before = failures.length;
+  const round = new Set<string>();
+  for (const target of open) {
+    if (target.path.startsWith("/api/cron/")) continue;
+    checkCsp(round, target.kind, await follow(base, target.path));
+  }
+
+  if (hasAuthRoute) {
+    /* Buiten de proxy, dus zonder nonce: de vaste CSP komt uit de headers van next.config.ts. */
+    const authError = await ask(base, "/api/auth/error");
+    check("de eigen pagina's van de inlogbibliotheek dragen een CSP", authError.csp === null || authError.csp === undefined ? "geen Content-Security-Policy op /api/auth/error: roept next.config.ts withTemplateDefaults nog aan?" : undefined);
+  }
+
+  /* De proxy doet ook zijn andere werk nog: het inlogscherm staat er, met een CSP die een nonce noemt. */
+  const signIn = await fetchWithTimeout(`${base}${SIGN_IN_PATH}`, { redirect: "manual" }, TIMEOUT_MS);
+  await signIn.arrayBuffer();
+  check("het inlogscherm staat, met een nonce in de CSP", signIn.status === 200 && /'nonce-[A-Za-z0-9+/=]+'/.test(signIn.headers.get("content-security-policy") ?? "") ? undefined : `status ${signIn.status}, CSP ${signIn.headers.get("content-security-policy") === null ? "ontbreekt" : "zonder nonce"}`);
+  const missing = missingHeaders(
+    (name) => signIn.headers.get(name),
+    TEMPLATE_HEADERS.map((header) => header.key),
+  );
+  check("de vaste beveiligingsheaders staan op het antwoord", missing.length === 0 ? undefined : `ontbreekt: ${missing.join(", ")}. Roept next.config.ts withTemplateDefaults nog aan?`);
+  if (failures.length === before) console.log(`  ok    de CSP op elk openbaar adres, en ${TEMPLATE_HEADERS.length} vaste headers op het inlogscherm`);
 }
 
 async function sweepCrons(base: string, crons: readonly Target[]): Promise<void> {
@@ -225,11 +310,11 @@ runScript(async () => {
     await sweepGate(gated.base, closed, canary);
     await sweepInside(gated.base, closed, "2. Voorbij de poort, met een waardeloze cookie", FORGED);
     await sweepCrons(gated.base, crons);
-
-    /* De proxy doet ook zijn andere werk nog: het inlogscherm staat er, met een CSP die een nonce noemt. */
-    const signIn = await fetchWithTimeout(`${gated.base}${SIGN_IN_PATH}`, { redirect: "manual" }, TIMEOUT_MS);
-    await signIn.arrayBuffer();
-    check("het inlogscherm staat, met een nonce in de CSP", signIn.status === 200 && /'nonce-[A-Za-z0-9+/=]+'/.test(signIn.headers.get("content-security-policy") ?? "") ? undefined : `status ${signIn.status}, CSP ${signIn.headers.get("content-security-policy") === null ? "ontbreekt" : "zonder nonce"}`);
+    await sweepHeaders(
+      gated.base,
+      open,
+      targets.some((target) => target.route.startsWith("/api/auth/")),
+    );
   } finally {
     await gated.stop();
   }
@@ -240,7 +325,7 @@ runScript(async () => {
     /* Het bewijs dat de poort echt uit is: het adres dat niet bestaat is nu een gewone 404 en niet meer de inlog. */
     const canarySeen = await ask(ungated.base, canary);
     if (canarySeen.status !== 404) throw new Error(`de poort ging niet uit (${canary} gaf ${canarySeen.status}): de schakelaar ${PROXY_GATE_ENV} werkt alleen in een lokale omgeving.`);
-    await sweepInside(ungated.base, closed, "4. De binnenkant, met de poort van de proxy uit", {});
+    await sweepInside(ungated.base, closed, "5. De binnenkant, met de poort van de proxy uit", {});
   } finally {
     await ungated.stop();
   }
@@ -248,6 +333,9 @@ runScript(async () => {
   console.log(`\n${passed} goed, ${failures.length} fout.`);
   if (failures.length > 0) {
     console.log("\nEen adres dat zonder sessie iets teruggeeft, staat bewust op de lijst (lib/auth/public-paths.project.ts) of begint met requireSession().");
+    if (failures.some((failure) => failure.includes("Content-Security-Policy"))) {
+      console.log("Een pagina zonder Content-Security-Policy: de CSP komt uit proxy.ts, met een nonce per verzoek, op het verzoek en op het antwoord (lib/security/csp.ts). Is proxy.ts overgenomen, leg hem dan naast die van het template.");
+    }
     process.exitCode = 1;
   }
 });

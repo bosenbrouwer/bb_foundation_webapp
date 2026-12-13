@@ -45,6 +45,20 @@ export function isWorkTreeDirty(root: string): boolean {
   return !onlyTemplateSourceChanged(committed.stdout, readFileSync(join(root, "project.config.json"), "utf8"));
 }
 
+/**
+ * De stand van de werkmap als tekst, om voor en na een opdracht te vergelijken. Undefined als dit
+ * geen git-repository is of git het niet zegt: dan valt er niets te vergelijken.
+ */
+export function workTreeState(root: string): string | undefined {
+  try {
+    if (!isGitRepository(root)) return undefined;
+    const result = runGit(["status", "--porcelain", "--untracked-files=all"], root);
+    return result.status === 0 ? result.stdout : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function porcelain(root: string, pathspec: readonly string[]): string[] {
   const result = runGit(["status", "--porcelain", ...pathspec], root);
   if (result.status !== 0) throw new Error(`git status mislukte: ${result.stderr.trim()}`);

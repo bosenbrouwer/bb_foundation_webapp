@@ -20,7 +20,7 @@
  * het type in een buurbestand zonder `"use server"` en importeer hem daaruit.
  */
 
-import { firstCodeLine, lineAt } from "./files.mjs";
+import { isServerActionFile, lineAt } from "./files.mjs";
 
 /** Alleen deze vormen zijn goed. */
 const ALLOWED = [
@@ -33,11 +33,6 @@ const ALLOWED = [
   /^export\s+type\s*\{/,
 ];
 
-/** Staat er bovenaan een "use server", los van aanhalingstekens en puntkomma. */
-function isServerActionFile(text) {
-  const firstCode = firstCodeLine(text);
-  return firstCode === '"use server";' || firstCode === "'use server';";
-}
 
 export function checkServerActions(rel, text, report) {
   if (!rel.endsWith(".ts") && !rel.endsWith(".tsx")) return;

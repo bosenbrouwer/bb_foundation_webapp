@@ -39,7 +39,12 @@ export interface PackageJsonOptions {
 export interface PackageJsonResult extends PatchResult {
   readonly installNeeded: boolean;
   readonly managed: PackageJsonManaged;
+  /** De pakketten waarvan het project een andere versie had dan de pin, en die zijn teruggezet. */
+  readonly repinned: readonly string[];
 }
+
+/** Zo eindigt de waarschuwing over een pakket waarvan het project bewust zelf de versie bepaalt. */
+export const SKIPPED_PIN_NOTE = "(template.skipDependencies)";
 
 const TOP_LEVEL_ORDER = ["name", "version", "private", "packageManager", "engines", "scripts", "dependencies", "devDependencies"];
 
@@ -100,6 +105,7 @@ export function patchPackageJson(text: string, desired: PackageJsonDesired, prev
   const dependencies = stringRecord(pkg.dependencies);
   const devDependencies = stringRecord(pkg.devDependencies);
   let installNeeded = false;
+  const repinned: string[] = [];
   const managed = { scripts: { ...desired.scripts }, dependencies: {} as Record<string, string>, devDependencies: {} as Record<string, string> };
 
   const sync = (section: "dependencies" | "devDependencies", own: Record<string, string>, other: Record<string, string>): void => {
@@ -116,7 +122,7 @@ export function patchPackageJson(text: string, desired: PackageJsonDesired, prev
           installNeeded = true;
           changes.push(`${name} ${version} toegevoegd aan ${section} (staat in template.skipDependencies, maar ontbrak)`);
         } else if (current !== version) {
-          warnings.push(`${name}: het template verwacht ${version}, het project houdt ${current} (template.skipDependencies)`);
+          warnings.push(`${name}: het template verwacht ${version}, het project houdt ${current} ${SKIPPED_PIN_NOTE}`);
         }
         continue;
       }
@@ -132,6 +138,7 @@ export function patchPackageJson(text: string, desired: PackageJsonDesired, prev
         }
         own[name] = version;
         installNeeded = true;
+        repinned.push(name);
         changes.push(`${name} van ${current} naar ${version} in ${section}`);
       }
     }
@@ -148,7 +155,7 @@ export function patchPackageJson(text: string, desired: PackageJsonDesired, prev
   if (Object.keys(dependencies).length === 0) delete pkg.dependencies;
   if (Object.keys(devDependencies).length === 0) delete pkg.devDependencies;
 
-  return { text: stringifyJson(withKeyOrder(pkg, TOP_LEVEL_ORDER)), changes, warnings, installNeeded, managed };
+  return { text: stringifyJson(withKeyOrder(pkg, TOP_LEVEL_ORDER)), changes, warnings, installNeeded, managed, repinned };
 }
 
 /** Een kopie van een sectie als record van strings; iets anders dan strings telt niet mee. */

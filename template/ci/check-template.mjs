@@ -24,10 +24,14 @@ const words = existsSync(WORDS_FILE)
       .filter((line) => line !== "" && !line.startsWith("#"))
   : [];
 
+/** Werkmappen van Claude Code: volledige kopieën van de repo, ook van een oudere stand. */
+const SKIPPED_PATHS = new Set([".claude/worktrees"]);
+
 function walk(dir, found = []) {
   for (const name of readdirSync(dir)) {
     if (SKIPPED_DIRS.has(name)) continue;
     const full = join(dir, name);
+    if (SKIPPED_PATHS.has(relative(root, full).split(sep).join("/"))) continue;
     if (statSync(full).isDirectory()) walk(full, found);
     else found.push(full);
   }
