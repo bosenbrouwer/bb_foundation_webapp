@@ -27,6 +27,8 @@ const SKIPPED = new Set(["node_modules", ".next", ".git", ".vercel", ".template-
 function excluded(source, path) {
   const rel = relative(source, path).split(sep).join("/");
   if (rel === "") return false;
+  /* De werkbomen van Claude Code zijn volledige kopieën van de repo, van een andere branch. */
+  if (rel === ".claude/worktrees" || rel.startsWith(".claude/worktrees/")) return true;
   const parts = rel.split("/");
   if (parts.some((part) => SKIPPED.has(part))) return true;
   const name = parts[parts.length - 1] ?? "";
@@ -147,6 +149,31 @@ const PROJECT_CONTENT = {
   "RELEASE-NOTES.md": (text) => `${text}\n### Voor het template\n\n- Een eigen punt van het project, alleen voor de gouden test.\n`,
 };
 
+/**
+ * Een vers project is niet waar het misgaat. Een project dat een tijd leeft, heeft bestanden van
+ * het template overgenomen (`template:adopt`) en heeft een map `.claude/worktrees/` met volledige
+ * kopieën van zichzelf op een andere branch. Met allebei erin hoort de batterij hieronder groen te
+ * zijn: de tests van het template accepteren de kop `template-adopted`, generate en apply laten een
+ * overgenomen bestand staan (stap 5 bewijst dat met een schone werkmap), en geen enkele controle
+ * loopt de werkboom in.
+ */
+function divergedProject() {
+  run("pnpm", ["template:adopt", "components/ui/chip.tsx", "--reason", "gouden test: een eigen variant van een owned bestand"]);
+  run("pnpm", ["template:adopt", "app/theme.css", "--reason", "gouden test: een eigen variant van een gegenereerd bestand"]);
+  const themePath = join(root, "app", "theme.css");
+  writeFileSync(themePath, `${readFileSync(themePath, "utf8")}\n/* gouden test: een eigen regel in een overgenomen gegenereerd bestand */\n`);
+  expectThat(readFileSync(join(root, "components", "ui", "chip.tsx"), "utf8").startsWith("/* template-adopted (module core)"), "het overgenomen bestand draagt de kop template-adopted niet", "");
+
+  /* Elk bestand hier zou een controle laten falen als die de werkboom inliep: een falende test, een typefout, any, en een gedachtestreepje. */
+  const worktree = join(root, ".claude", "worktrees", "oude-branch");
+  mkdirSync(join(worktree, "lib"), { recursive: true });
+  writeFileSync(join(worktree, "lib", "kapot.test.ts"), 'import { expect, it } from "vitest";\n\nit("hoort niet te draaien: dit is een kopie van een andere branch", () => {\n  expect(1).toBe(2);\n});\n');
+  writeFileSync(join(worktree, "lib", "kapot.ts"), `/* Een regel met een gedachtestreepje ${String.fromCharCode(0x2014)} die de huisregel zou weigeren. */\nexport const aantal: number = "geen getal";\nexport const alles: any = 1;\n`);
+  const ignored = spawnSync("git", ["status", "--porcelain", "--", ".claude"], { cwd: root, encoding: "utf8" }).stdout.trim();
+  expectThat(ignored === "", "de werkboom van Claude Code staat niet in .gitignore", ignored);
+  console.log("  een owned en een gegenereerd bestand overgenomen, en een kapotte werkboom in .claude/worktrees/");
+}
+
 function withProjectContent(action) {
   const originals = Object.keys(PROJECT_CONTENT).map((path) => [path, readFileSync(join(root, path), "utf8")]);
   for (const [path, text] of originals) {
@@ -183,6 +210,9 @@ run("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"]);
 
 console.log("\n3. Het template toepassen");
 run("pnpm", ["template:apply", "--strict", "--allow-dirty"]);
+
+console.log("\n3b. Wat een echt project anders heeft dan een vers: overgenomen bestanden en een werkboom van Claude Code");
+divergedProject();
 
 console.log("\n4. De batterij zonder database");
 for (const script of ["typecheck", "lint", "test", "check:migrations", "check:drift", "check:contrast", "template:verify", "check:scan", "build", "check:public"]) {

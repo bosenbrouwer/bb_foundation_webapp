@@ -32,6 +32,8 @@ const SKIPPED = new Set(["node_modules", ".next", ".git", ".vercel", ".template-
 function excluded(path) {
   const rel = relative(source, path).split(sep).join("/");
   if (rel === "") return false;
+  /* De werkbomen van Claude Code zijn volledige kopieën van de repo, van een andere branch. */
+  if (rel === ".claude/worktrees" || rel.startsWith(".claude/worktrees/")) return true;
   const parts = rel.split("/");
   if (parts.some((part) => SKIPPED.has(part))) return true;
   const name = parts[parts.length - 1] ?? "";
@@ -116,6 +118,74 @@ if (again.status !== 0) fail(`de tweede update gaf exitcode ${again.status}:\n${
 const status = spawnSync("git", ["status", "--porcelain"], { cwd: project, encoding: "utf8" }).stdout.trim();
 if (status !== "") fail(`de tweede update liet een diff achter:\n${status}`);
 console.log("  idempotent");
+
+console.log("\n6b. Het template verandert een overgenomen bestand: de update meldt het, één keer, en zet de nieuwe versie ernaast");
+const MARK_UPSTREAM = "/* updatetest: het template veranderde dit bestand na het overnemen */";
+appendFileSync(join(newer, "components", "ui", "chip.tsx"), `\n${MARK_UPSTREAM}\n`);
+const upstream = tooling(project, project, ["update", "--from", newer]);
+if (upstream.status !== 0) fail(`de update na een wijziging in een overgenomen bestand gaf exitcode ${upstream.status}:\n${upstream.output}`);
+if (!upstream.output.includes("OVERGENOMEN, template veranderd") || !upstream.output.includes("components/ui/chip.tsx")) fail(`de update meldde niet dat het template een overgenomen bestand veranderde:\n${upstream.output}`);
+const upstreamCopy = join(project, ".template-backup", "upstream", "components", "ui", "chip.tsx");
+if (!existsSync(upstreamCopy) || !readFileSync(upstreamCopy, "utf8").includes(MARK_UPSTREAM)) fail("de nieuwe versie van het template staat niet in .template-backup/upstream/");
+const adoptedText = readFileSync(join(project, "components", "ui", "chip.tsx"), "utf8");
+if (!adoptedText.includes(MARK_LOCAL) || adoptedText.includes(MARK_UPSTREAM)) fail("het overgenomen bestand van het project is aangeraakt");
+git(["add", "-A"]);
+git(["-c", "user.name=update", "-c", "user.email=update@voorbeeld.invalid", "commit", "--quiet", "-m", "Na de melding"]);
+const quiet = tooling(project, project, ["update", "--from", newer]);
+if (quiet.status !== 0) fail(`de update na de melding gaf exitcode ${quiet.status}:\n${quiet.output}`);
+if (quiet.output.includes("OVERGENOMEN, template veranderd")) fail(`de melding over het overgenomen bestand kwam een tweede keer:\n${quiet.output}`);
+const afterQuiet = spawnSync("git", ["status", "--porcelain"], { cwd: project, encoding: "utf8" }).stdout.trim();
+if (afterQuiet !== "") fail(`de update na de melding liet een diff achter:\n${afterQuiet}`);
+console.log("  gemeld met naam, de nieuwe versie staat in .template-backup/upstream/, het eigen bestand is niet aangeraakt, en de tweede keer is het stil");
+
+console.log("\n6c. Een update die halverwege stopt, zegt in welk bestand en hoe je de werkmap terugzet");
+const envExample = join(project, ".env.example");
+const envBefore = readFileSync(envExample, "utf8");
+if (!envBefore.includes("# <<< template:core")) fail(".env.example heeft geen eindmarker van het blok van core; de test kan hem niet beschadigen");
+writeFileSync(envExample, envBefore.replace("# <<< template:core", "# einde van het blok van het template"));
+git(["add", "-A"]);
+git(["-c", "user.name=update", "-c", "user.email=update@voorbeeld.invalid", "commit", "--quiet", "-m", "Een beschadigde eindmarker"]);
+const MARK_LATER = "/* updatetest: een wijziging na de beschadigde marker */";
+appendFileSync(join(newer, "components", "ui", "empty-state.tsx"), `\n${MARK_LATER}\n`);
+const halfway = tooling(project, project, ["update", "--from", newer]);
+if (halfway.status === 0) fail(`de update met een beschadigde eindmarker had moeten stoppen:\n${halfway.output}`);
+if (!halfway.output.includes(".env.example: blok core ")) fail(`de fout noemt het bestand niet:\n${halfway.output}`);
+if (!halfway.output.includes("git stash --include-untracked")) fail(`de fout zegt niet hoe je de werkmap terugzet:\n${halfway.output}`);
+if (halfway.output.includes("    at ")) fail(`de fout kwam met een stacktrace:\n${halfway.output}`);
+if (spawnSync("git", ["status", "--porcelain"], { cwd: project, encoding: "utf8" }).stdout.trim() === "") fail("de update stopte, maar had niets geschreven: deze stap bewijst dan niets over een halve werkmap");
+git(["stash", "--include-untracked", "--quiet"]);
+if (spawnSync("git", ["status", "--porcelain"], { cwd: project, encoding: "utf8" }).stdout.trim() !== "") fail("na git stash --include-untracked is de werkmap niet schoon");
+writeFileSync(envExample, envBefore);
+git(["add", "-A"]);
+git(["-c", "user.name=update", "-c", "user.email=update@voorbeeld.invalid", "commit", "--quiet", "-m", "De eindmarker hersteld"]);
+const repaired = tooling(project, project, ["update", "--from", newer]);
+if (repaired.status !== 0) fail(`de update na het herstel gaf exitcode ${repaired.status}:\n${repaired.output}`);
+if (!readFileSync(join(project, "components", "ui", "empty-state.tsx"), "utf8").includes(MARK_LATER)) fail("de update na het herstel heeft het gewijzigde bestand niet meegenomen");
+git(["add", "-A"]);
+git(["-c", "user.name=update", "-c", "user.email=update@voorbeeld.invalid", "commit", "--quiet", "-m", "Na het herstel"]);
+console.log("  de fout noemt .env.example en de weg terug, zonder stacktrace; na git stash en het herstel loopt de update door");
+
+console.log("\n6d. Een overgenomen bestand teruggeven aan het template: uit de lock, weg uit de werkmap, en de update zet het terug");
+const lockPath = join(project, "template.lock.json");
+const lockBack = JSON.parse(readFileSync(lockPath, "utf8"));
+if (!lockBack.adopted.includes("components/ui/chip.tsx")) fail("components/ui/chip.tsx staat niet meer als overgenomen in de lock; deze stap bewijst dan niets");
+lockBack.adopted = lockBack.adopted.filter((path) => path !== "components/ui/chip.tsx");
+delete lockBack.adoptedSource["components/ui/chip.tsx"];
+writeFileSync(lockPath, `${JSON.stringify(lockBack, null, 2)}\n`);
+rmSync(join(project, "components", "ui", "chip.tsx"));
+git(["add", "-A"]);
+git(["-c", "user.name=update", "-c", "user.email=update@voorbeeld.invalid", "commit", "--quiet", "-m", "Een overgenomen bestand teruggeven"]);
+const returned = tooling(project, project, ["update", "--from", newer]);
+if (returned.status !== 0) fail(`de update na het teruggeven gaf exitcode ${returned.status}:\n${returned.output}`);
+const returnedText = readFileSync(join(project, "components", "ui", "chip.tsx"), "utf8");
+if (returnedText !== readFileSync(join(newer, "components", "ui", "chip.tsx"), "utf8")) fail("het teruggegeven bestand is niet gelijk aan dat van het template");
+const lockAfterReturn = JSON.parse(readFileSync(lockPath, "utf8"));
+if (lockAfterReturn.adopted.includes("components/ui/chip.tsx") || lockAfterReturn.files["components/ui/chip.tsx"] === undefined) fail("de lock kent het teruggegeven bestand niet als bestand van het template");
+const verifyReturned = tooling(project, project, ["verify"]);
+if (verifyReturned.status !== 0) fail(`verify is rood na het teruggeven:\n${verifyReturned.output}`);
+git(["add", "-A"]);
+git(["-c", "user.name=update", "-c", "user.email=update@voorbeeld.invalid", "commit", "--quiet", "-m", "Na het teruggeven"]);
+console.log("  het bestand is weer dat van het template, de lock kent het als owned, en verify is schoon");
 
 console.log("\n7. Een nieuwe bron in project.config.json houdt apply niet tegen, een wijziging erbij wel");
 const configPath = join(project, "project.config.json");

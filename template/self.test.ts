@@ -16,13 +16,14 @@ import { readConfig } from "./lib/config";
 import { isPlainObject } from "./lib/dsl";
 import { directoryExists, fileExists, isBinaryPath, readText, walkFiles } from "./lib/files";
 import { commentStyleFor, readHeader } from "./lib/header";
+import { readLock } from "./lib/lock";
 import { appliedModules, loadManifest, sourceOf, type FileEntry, type ModuleManifest } from "./lib/manifest";
 import { renderPlaceholders } from "./lib/placeholders";
 import { patchClaudeMd } from "./patchers/claude-md";
 import { patchEnvExample } from "./patchers/env-example";
 import { patchGitignore } from "./patchers/gitignore";
 import { type ManagedBlock } from "./patchers/managed-blocks";
-import { patchPackageJson } from "./patchers/package-json";
+import { patchPackageJson, SKIPPED_PIN_NOTE } from "./patchers/package-json";
 import { patchVercelJson } from "./patchers/vercel-json";
 
 const root = process.cwd();
@@ -51,6 +52,19 @@ function expectsHeader(path: string): boolean {
   return true;
 }
 
+/**
+ * Wat het project met template:adopt heeft overgenomen. Zo'n bestand is van het project: het draagt de
+ * kop template-adopted, mag een andere inhoud hebben, en mag met --remove ook weg zijn. In de repo
+ * van het template is deze lijst leeg (L-WERK-21: deze test moet ook in een project groen zijn).
+ */
+const adopted = new Set(readLock(root)?.adopted ?? []);
+
+function expectAdoptedHeader(file: string): void {
+  const header = readHeader(readText(join(root, file)));
+  expect(header?.kind, `${file} is overgenomen en hoort de kop template-adopted te dragen`).toBe("adopted");
+  if (header?.kind === "adopted") expect(Object.keys(manifest.modules), `${file} noemt een onbekende module`).toContain(header.module);
+}
+
 function blocksFor(key: "claudeMd" | "envExample" | "gitignore"): ManagedBlock[] {
   return modules.flatMap((name) => {
     const path = manifest.modules[name]?.merge[key];
@@ -74,6 +88,10 @@ describe("het manifest en de wortel", () => {
       expect(directoryExists(join(root, to))).toBe(true);
       for (const file of walkFiles(join(root, to)).map((rel) => `${to}${rel}`)) {
         if (!expectsHeader(file)) continue;
+        if (adopted.has(file)) {
+          expectAdoptedHeader(file);
+          continue;
+        }
         const header = readHeader(readText(join(root, file)));
         expect(header, `${file} mist de kop template-owned`).toBeDefined();
         expect(header?.kind, `${file} hoort owned te zijn`).toBe("owned");
@@ -82,6 +100,10 @@ describe("het manifest en de wortel", () => {
       return;
     }
 
+    if (adopted.has(to)) {
+      if (fileExists(join(root, to)) && expectsHeader(to)) expectAdoptedHeader(to);
+      return;
+    }
     expect(fileExists(join(root, to)), `${to} ontbreekt`).toBe(true);
     if (entry.placeholders) expect(fileExists(source), `seedbron ${source} ontbreekt`).toBe(true);
     if (!expectsHeader(to)) return;
@@ -177,7 +199,8 @@ describe("de gedeelde bestanden zijn een vast punt van hun patcher", () => {
     const text = readText(join(root, "package.json"));
     const result = patchPackageJson(text, desired, desired, { skipDependencies: [...config.template.skipDependencies], name: config.project.slug });
     expect(result.changes).toEqual([]);
-    expect(result.warnings).toEqual([]);
+    /* Een pakket in template.skipDependencies mag afwijken: dat is de afgesproken uitweg, geen fout. */
+    expect(result.warnings.filter((warning) => !warning.endsWith(SKIPPED_PIN_NOTE))).toEqual([]);
     expect(result.text).toBe(text);
   });
 
@@ -194,7 +217,10 @@ describe("de gegenereerde bestanden", () => {
   const generated = generateAll(config, manifest);
 
   it("zijn precies wat de generatoren uit de configuratie maken (anders: pnpm template:generate)", () => {
-    for (const file of generated) expect(readText(join(root, file.path)), file.path).toBe(file.content);
+    for (const file of generated) {
+      if (adopted.has(file.path)) continue;
+      expect(readText(join(root, file.path)), file.path).toBe(file.content);
+    }
   });
 
   it("staan allemaal als generated in het manifest, en andersom", () => {

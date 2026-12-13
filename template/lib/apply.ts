@@ -20,7 +20,7 @@
  */
 
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { generateAll } from "../generators";
 import { generateSchemaIndex } from "../generators/schema-index";
 import { patchClaudeMd } from "../patchers/claude-md";
@@ -31,10 +31,10 @@ import { patchPackageJson, type PackageJsonDesired } from "../patchers/package-j
 import { NO_PREVIEW_BRANCHES, patchVercelJson, type Cron } from "../patchers/vercel-json";
 import { normaliseConfig, readConfig } from "./config";
 import type { ProjectConfig } from "./config-schema";
-import { assertNoDrift, DrizzleError, generateModuleMigration, hasDrizzleKit, pendingSchemaSteps } from "./drizzle";
+import { assertNoDrift, DrizzleError, generateModuleMigration, hasDrizzleKit, indexAtStart, pendingSchemaSteps } from "./drizzle";
 import { formatProblems, type Problem } from "./dsl";
 import { fileExists, isBinaryPath, readBytes, readText, toPosix, walkFiles, writeBytes, writeText } from "./files";
-import { isGitRepository, isWorkTreeDirty } from "./git";
+import { isGitRepository, isWorkTreeDirty, workTreeState } from "./git";
 import { emptyLock, hashBytes, hashText, readLock, serialiseLock, writeLock, type Lock, type LockedFile } from "./lock";
 import { appliedModules, loadManifest, sourceOf, type FileClass, type FileEntry, type Manifest, type ModuleManifest } from "./manifest";
 import { renderPlaceholders, todayIn, type PlaceholderContext } from "./placeholders";
@@ -67,6 +67,7 @@ export type FileStatus =
   | "seed-newer"
   | "skipped-modified"
   | "adopted"
+  | "adopted-changed"
   | "removed";
 
 export interface FileOutcome {
@@ -145,7 +146,33 @@ function sortKeys(value: unknown): unknown {
  * Past het template toe. `root` is het project, `sourceRoot` is waar de bronnen van het template
  * staan: het project zelf bij apply, een kloon van een nieuwere versie bij update.
  */
+/**
+ * Wat er bij een fout achter de melding komt als apply al aan het schrijven was. De lock wordt als
+ * laatste geschreven, dus na een fout halverwege is de werkmap deels bijgewerkt en weet de lock dat
+ * niet: een tweede poging ziet de bestanden van de eerste dan als wijzigingen van het project.
+ */
+export const HALF_WRITTEN_HINT = [
+  "Let op: apply had al bestanden geschreven toen dit misging. De werkmap is deels bijgewerkt en template.lock.json nog niet.",
+  "Zet de werkmap eerst terug, anders ziet een volgende poging de bestanden van deze poging als wijzigingen van het project:",
+  "  git stash --include-untracked     bewaart wat er nu staat en zet de laatste commit terug",
+  "Los daarna de oorzaak hierboven op en draai de opdracht opnieuw. Wat de stash bewaart, haal je terug met git stash pop.",
+].join("\n");
+
+/**
+ * Past het template toe op het project. Een fout nadat het schrijven is begonnen, krijgt erbij hoe je
+ * de werkmap terugzet; de stappen zelf staan in `applyTemplateSteps`.
+ */
 export function applyTemplate(root: string, sourceRoot: string, options: ApplyOptions): ApplyResult {
+  const before = options.dryRun ? undefined : workTreeState(root);
+  try {
+    return applyTemplateSteps(root, sourceRoot, options);
+  } catch (error) {
+    if (before === undefined || workTreeState(root) === before) throw error;
+    throw new ApplyError(`${error instanceof Error ? error.message : String(error)}\n\n${HALF_WRITTEN_HINT}`);
+  }
+}
+
+function applyTemplateSteps(root: string, sourceRoot: string, options: ApplyOptions): ApplyResult {
   const manifest = loadManifest(sourceRoot);
   const report = readConfig(root, manifest);
   if (report.config === undefined) throw new ApplyError("project.config.json is niet geldig:", report.errors);
@@ -240,10 +267,44 @@ export function applyTemplate(root: string, sourceRoot: string, options: ApplyOp
     return isBinaryPath(path) ? hashBytes(readBytes(target)) : hashText(readText(target));
   };
 
-  /** Een owned of generated bestand: de bron wint als het project het niet heeft aangeraakt. */
-  const processOwned = (path: string, content: string | Uint8Array, module: string, cls: FileClass): void => {
-    if (adopted.includes(path)) {
+  /*
+   * Een overgenomen bestand schrijft het template nooit meer, maar het project hoort het wel als het
+   * template dat bestand verandert: anders mist het stil een reparatie, of leunt het op iets dat
+   * elders in het template is verhuisd (zo verdween bij een project met een eigen proxy.ts de CSP).
+   * De lock onthoudt per overgenomen pad de hash van de versie van het template die het laatst gezien
+   * is. Is die bij deze ronde anders, dan komt de nieuwe versie in de backup-map onder `upstream/`
+   * en staat het bestand met naam in de uitvoer. Een pad zonder hash (overgenomen vóór 1.15.1) krijgt
+   * hem nu, zonder melding: wat er eerder veranderde, is niet meer na te gaan.
+   *
+   * `selfSourced`: bij een gewone `template:apply` is de bron van een bestand uit de wortel het
+   * bestand van het project zelf. Dat zegt niets over het template en telt dus niet mee.
+   */
+  const adoptedSource: Record<string, string> = {};
+  const noteAdopted = (path: string, content: string | Uint8Array, module: string, cls: FileClass, selfSourced: boolean): void => {
+    const known = previousLock?.adoptedSource[path];
+    if (selfSourced) {
+      if (known !== undefined) adoptedSource[path] = known;
       outcomes.push({ path, module, class: cls, status: "adopted" });
+      return;
+    }
+    const newHash = typeof content === "string" ? hashText(content) : hashBytes(content);
+    adoptedSource[path] = newHash;
+    if (known === undefined || known === newHash) {
+      outcomes.push({ path, module, class: cls, status: "adopted" });
+      return;
+    }
+    const copy = `${BACKUP_DIR}/upstream/${path}`;
+    if (!options.dryRun) {
+      if (typeof content === "string") writeText(join(root, copy), content);
+      else writeBytes(join(root, copy), content);
+    }
+    outcomes.push({ path, module, class: cls, status: "adopted-changed", note: `het template veranderde dit bestand en jouw versie krijgt dat niet vanzelf; de nieuwe versie staat in ${copy}, leg hem ernaast` });
+  };
+
+  /** Een owned of generated bestand: de bron wint als het project het niet heeft aangeraakt. */
+  const processOwned = (path: string, content: string | Uint8Array, module: string, cls: FileClass, sourceFile?: string): void => {
+    if (adopted.includes(path)) {
+      noteAdopted(path, content, module, cls, sourceFile !== undefined && resolve(sourceFile) === resolve(root, path));
       return;
     }
     const previous = previousLock?.files[path];
@@ -369,13 +430,13 @@ export function applyTemplate(root: string, sourceRoot: string, options: ApplyOp
         for (const rel of walkFiles(sourceDir)) {
           const path = `${entry.to}${rel}`;
           const sourceFile = join(sourceDir, rel);
-          processOwned(path, isBinaryPath(path) ? readBytes(sourceFile) : readText(sourceFile), name, "owned");
+          processOwned(path, isBinaryPath(path) ? readBytes(sourceFile) : readText(sourceFile), name, "owned", sourceFile);
         }
         continue;
       }
       const sourceFile = join(sourceRoot, sourceOf(name, moduleManifest, entry));
       if (!fileExists(sourceFile)) throw new ApplyError(`De bron van ${entry.to} ontbreekt in het template: ${toPosix(relative(sourceRoot, sourceFile))}`);
-      processOwned(entry.to, isBinaryPath(entry.to) ? readBytes(sourceFile) : readText(sourceFile), name, "owned");
+      processOwned(entry.to, isBinaryPath(entry.to) ? readBytes(sourceFile) : readText(sourceFile), name, "owned", sourceFile);
     }
   }
 
@@ -444,6 +505,16 @@ export function applyTemplate(root: string, sourceRoot: string, options: ApplyOp
   merges.push({ file: "vercel.json", changes: vercelResult.changes, warnings: vercelResult.warnings });
   merged.vercelCrons = vercelResult.managedCrons;
 
+  /* Een patcher van blokken weet niet in welk bestand hij werkt; zijn fout zegt dat dus ook niet. */
+  const inFile = <T>(file: string, patch: () => T): T => {
+    try {
+      return patch();
+    } catch (error) {
+      if (error instanceof ApplyError) throw error;
+      throw new ApplyError(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
   const blocksFor = (key: "envExample" | "claudeMd" | "gitignore"): ManagedBlock[] =>
     activeModules.flatMap((name) => {
       const path = manifest.modules[name]?.merge[key];
@@ -455,21 +526,21 @@ export function applyTemplate(root: string, sourceRoot: string, options: ApplyOp
 
   const envPath = join(root, ".env.example");
   const envText = fileExists(envPath) ? readText(envPath) : "";
-  const envResult = patchEnvExample(envText, blocksFor("envExample"), previousLock?.merged.envBlocks ?? shippedMerged.blocks);
+  const envResult = inFile(".env.example", () => patchEnvExample(envText, blocksFor("envExample"), previousLock?.merged.envBlocks ?? shippedMerged.blocks));
   if (envResult.text !== envText) writeFile(".env.example", envResult.text);
   merges.push({ file: ".env.example", changes: envResult.changes, warnings: envResult.warnings });
   merged.envBlocks = envResult.managed;
 
   const claudePath = join(root, "CLAUDE.md");
   const claudeText = fileExists(claudePath) ? readText(claudePath) : "";
-  const claudeResult = patchClaudeMd(claudeText, blocksFor("claudeMd"), previousLock?.merged.claudeBlocks ?? shippedMerged.blocks);
+  const claudeResult = inFile("CLAUDE.md", () => patchClaudeMd(claudeText, blocksFor("claudeMd"), previousLock?.merged.claudeBlocks ?? shippedMerged.blocks));
   if (claudeResult.text !== claudeText) writeFile("CLAUDE.md", claudeResult.text);
   merges.push({ file: "CLAUDE.md", changes: claudeResult.changes, warnings: claudeResult.warnings });
   merged.claudeBlocks = claudeResult.managed;
 
   const gitignorePath = join(root, ".gitignore");
   const gitignoreText = fileExists(gitignorePath) ? readText(gitignorePath) : "";
-  const gitignoreResult = patchGitignore(gitignoreText, blocksFor("gitignore"), previousLock?.merged.gitignoreBlocks ?? shippedMerged.blocks);
+  const gitignoreResult = inFile(".gitignore", () => patchGitignore(gitignoreText, blocksFor("gitignore"), previousLock?.merged.gitignoreBlocks ?? shippedMerged.blocks));
   if (gitignoreResult.text !== gitignoreText) writeFile(".gitignore", gitignoreResult.text);
   merges.push({ file: ".gitignore", changes: gitignoreResult.changes, warnings: gitignoreResult.warnings });
   merged.gitignoreBlocks = gitignoreResult.managed;
@@ -482,13 +553,19 @@ export function applyTemplate(root: string, sourceRoot: string, options: ApplyOp
   const migrationOutcomes: MigrationOutcome[] = [];
   const pendingSchema: string[] = [];
   /*
-   * Eén migratie per module, met alleen de tabellen van die module erin: tijdens het genereren noemt
-   * de schema-index de modules die al een schema hebben plus de module die aan de beurt is, en
-   * daarna komt de volledige index terug. Anders belandt de tweede module in de migratie van de
-   * eerste en heeft ze zelf niets meer te genereren, met een terugweg die niet klopt.
+   * Eén migratie per nieuwe module, met alleen haar tabellen erin: tijdens het genereren noemt de
+   * schema-index de modules die al een schema hebben plus de module die aan de beurt is, en daarna
+   * komt de volledige index terug. Anders belandt een nieuwe module in de migratie van een andere.
+   *
+   * Een module die al tabellen heeft, blijft de hele ronde in de index, ook als ze zelf een nieuwe
+   * schemaversie krijgt (`indexAtStart`): viel ze weg tot ze aan de beurt was, dan schreef drizzle-kit
+   * `DROP TABLE` voor haar tabellen in de migratie van een andere module. Haar wijziging komt nu in
+   * de eerste migratie van deze ronde, en haar terugweg gaat daar voorop (`runAbsorber`).
    */
   const indexPath = "lib/db/schema/template-index.ts";
-  const included = applied.filter((name) => !schemaPending.includes(name));
+  const included = indexAtStart(applied, schemaPending, (name) => previousLock?.modules[name]?.schemaVersion ?? 0);
+  /* De eerste migratie die deze ronde is gegenereerd of teruggevonden, van welke module ook. */
+  let runAbsorber: string | undefined;
   for (const name of activeModules) {
     const moduleManifest = manifest.modules[name];
     if (moduleManifest === undefined || moduleManifest.schemaFiles.length === 0) continue;
@@ -510,20 +587,29 @@ export function applyTemplate(root: string, sourceRoot: string, options: ApplyOp
       /* De migratie die deze run al voor deze module maakte of terugvond: een latere versie waar niets meer voor te genereren valt, zit daarin. */
       let absorbedBy: string | undefined;
       for (const step of steps) {
+        /* Had de module al tabellen, dan stond ze de hele ronde in de index en kan haar wijziging in de migratie van een eerdere module zitten. */
+        const absorber = absorbedBy ?? (appliedVersion > 0 ? runAbsorber : undefined);
         let generated;
         try {
-          generated = generateModuleMigration(root, sourceRoot, name, step, absorbedBy);
+          generated = generateModuleMigration(root, sourceRoot, name, step, absorber);
         } catch (error) {
           if (error instanceof DrizzleError) throw new ApplyError(`Module ${name}, schemaversie ${step.version}: ${error.message}`);
           throw error;
         }
-        if (generated.length === 0 && absorbedBy === undefined) {
+        const wroteSchema = generated.some((migration) => migration.kind === "generated");
+        if (!wroteSchema && absorber === undefined) {
           warnings.push(`Module ${name}, schemaversie ${step.version}: drizzle-kit zag geen schemawijziging en maakte geen migratie. Dat klopt alleen als de tabellen er al stonden.`);
+        } else if (!wroteSchema && absorber !== undefined && absorbedBy === undefined) {
+          if (!tags.includes(absorber)) tags.push(absorber);
+          warnings.push(`Module ${name}, schemaversie ${step.version}: de wijziging zit in ${absorber}, de eerste migratie van deze update, samen met die van een andere module. De terugweg van ${name} staat daar vooraan. Bekijk die migratie als één geheel.`);
         }
         for (const migration of generated) {
           if (!tags.includes(migration.tag)) tags.push(migration.tag);
           migrationOutcomes.push({ module: name, version: step.version, ...migration });
-          if (migration.kind === "generated") absorbedBy ??= migration.tag;
+          if (migration.kind === "generated") {
+            absorbedBy ??= migration.tag;
+            runAbsorber ??= migration.tag;
+          }
         }
         reached = step.version;
       }
@@ -549,7 +635,9 @@ export function applyTemplate(root: string, sourceRoot: string, options: ApplyOp
   }
 
   /* Alleen het tijdstip is anders? Dan is er niets gebeurd en blijft de lock letterlijk gelijk, zodat een tweede apply geen diff geeft. */
-  const candidate: Lock = { ...lock, files, modules, merged, adopted: [...adopted] };
+  /* Een overgenomen pad dat deze ronde niet langskwam (zijn module staat uit) houdt wat de lock al wist. */
+  const carriedSource = Object.fromEntries(Object.entries(previousLock?.adoptedSource ?? {}).filter(([path]) => adopted.includes(path)));
+  const candidate: Lock = { ...lock, files, modules, merged, adopted: [...adopted], adoptedSource: { ...carriedSource, ...adoptedSource } };
   const finalLock: Lock =
     previousLock !== undefined && serialiseLock({ ...candidate, appliedAt: previousLock.appliedAt }) === serialiseLock(previousLock)
       ? { ...candidate, appliedAt: previousLock.appliedAt }

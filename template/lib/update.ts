@@ -33,6 +33,39 @@ export class UpdateError extends Error {
   }
 }
 
+/**
+ * Alleen het versienummer uit het manifest van een andere kopie van het template. Niet met de
+ * validatie van deze versie: een nieuwere kopie mag velden hebben die deze tooling nog niet kent, en
+ * haar eigen tooling leest haar manifest straks zelf. Zo strandde `--from` van een oudere versie op
+ * het eerste nieuwe veld.
+ */
+export function versionInCopy(sourceDir: string): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(join(sourceDir, MANIFEST_FILE), "utf8"));
+  } catch {
+    throw new UpdateError(`${MANIFEST_FILE} in ${sourceDir} is geen geldige JSON.`);
+  }
+  const version = typeof parsed === "object" && parsed !== null ? (parsed as { version?: unknown }).version : undefined;
+  if (typeof version !== "string" || parseVersion(version) === undefined) throw new UpdateError(`${MANIFEST_FILE} in ${sourceDir} noemt geen geldige versie.`);
+  return version;
+}
+
+/**
+ * Teruggaan naar een oudere versie doet de update niet: de schemabestanden gaan dan terug terwijl de
+ * database vooruit staat, en de volgende migratie haalt weg wat de nieuwere versie zette.
+ */
+export function assertNotOlder(toVersion: string, fromVersion: string): void {
+  const target = parseVersion(toVersion);
+  const current = parseVersion(fromVersion);
+  if (target === undefined || current === undefined) throw new UpdateError(`Geen geldige versie: ${toVersion} of ${fromVersion}.`);
+  if (compareVersions(target, current) < 0) {
+    throw new UpdateError(
+      `Versie ${toVersion} is ouder dan de versie van dit project (${fromVersion}). Teruggaan doet de update niet: de schemabestanden gaan dan terug terwijl de database vooruit staat. Wil je een update ongedaan maken, zet dan de commit van die update terug met git.`,
+    );
+  }
+}
+
 export function planUpdate(root: string, options: { readonly to?: string | undefined; readonly from?: string | undefined }): UpdatePlan {
   const lock = readLock(root);
   if (lock === undefined) throw new UpdateError(`${LOCK_FILE} ontbreekt; draai eerst pnpm template:apply.`);
@@ -41,7 +74,9 @@ export function planUpdate(root: string, options: { readonly to?: string | undef
   if (options.from !== undefined) {
     const sourceDir = resolve(root, options.from);
     if (!existsSync(join(sourceDir, MANIFEST_FILE))) throw new UpdateError(`${sourceDir} is geen kopie van het template: ${MANIFEST_FILE} ontbreekt.`);
-    return { fromVersion, toVersion: loadManifest(sourceDir).version, sourceDir, cleanup: () => undefined, tag: null };
+    const toVersion = versionInCopy(sourceDir);
+    assertNotOlder(toVersion, fromVersion);
+    return { fromVersion, toVersion, sourceDir, cleanup: () => undefined, tag: null };
   }
 
   const manifest = loadManifest(root);
@@ -59,6 +94,7 @@ export function planUpdate(root: string, options: { readonly to?: string | undef
   const toVersion = parseVersion(tag);
   const current = parseVersion(fromVersion);
   if (toVersion === undefined || current === undefined) throw new UpdateError(`Geen geldige versie: ${tag} of ${fromVersion}.`);
+  if (options.to !== undefined) assertNotOlder(tag.replace(/^v/, ""), fromVersion);
   if (options.to === undefined && compareVersions(toVersion, current) <= 0) {
     return { fromVersion, toVersion: fromVersion, sourceDir: "", cleanup: () => undefined, tag };
   }

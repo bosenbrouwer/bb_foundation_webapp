@@ -130,6 +130,13 @@ export const LOCK_SCHEMA = {
       },
     },
     adopted: { ...NAMES, description: "Paden die het project met template:adopt heeft overgenomen; het template schrijft ze nooit meer." },
+    adoptedSource: {
+      kind: "map",
+      of: { kind: "string", minLength: 1, description: "De hash van de versie van het template die dit pad het laatst zag." },
+      default: {},
+      description:
+        "Per overgenomen pad de hash van het bestand zoals het template het toen leverde. Verandert het template dat bestand later, dan meldt een update dat: het project krijgt de wijziging niet vanzelf, maar hoort er wel van.",
+    },
   },
 } as const satisfies ObjectSchema;
 
@@ -153,6 +160,7 @@ export function emptyLock(version: string, source: string | null, appliedAt: str
     files: {},
     merged: { packageJson: { scripts: {}, dependencies: {}, devDependencies: {} }, vercelCrons: [], envBlocks: [], claudeBlocks: [], gitignoreBlocks: [] },
     adopted: [],
+    adoptedSource: {},
   };
 }
 
@@ -201,6 +209,7 @@ export function serialiseLock(lock: Lock): string {
       gitignoreBlocks: [...lock.merged.gitignoreBlocks].sort(compareText),
     },
     adopted: [...lock.adopted].sort(compareText),
+    adoptedSource: sortedMap(lock.adoptedSource),
   };
   /* Het kopstuk zonder zijn sluitaccolade, het staartstuk zonder zijn openingsaccolade, en de bestanden ertussen. */
   const headText = JSON.stringify(head, null, 2).slice(0, -2);
