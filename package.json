@@ -57,7 +57,7 @@
     "template:sharing": "node template/cli/bootstrap.mjs sharing"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "0.131.0",
+    "@anthropic-ai/sdk": "1.14.0",
     "@neondatabase/serverless": "1.1.0",
     "drizzle-orm": "0.45.2",
     "next": "16.4.6",
