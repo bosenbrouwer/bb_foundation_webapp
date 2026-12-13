@@ -12,6 +12,9 @@
  * Regel 5  Een migratie die een enumwaarde toevoegt, gebruikt die waarde niet in hetzelfde bestand.
  *          Postgres verbiedt dat binnen één transactie, en één bestand is één transactie.
  * Regel 6  Een migratie die al op main staat, is niet gewijzigd. Zie hieronder.
+ * Regel 7  Een migratie die nog niet op main staat, heeft een later tijdstempel dan alles wat ervoor
+ *          staat. Anders slaat de migratieloop hem stil over op een database die de andere al heeft.
+ * Regel 8  Het nummer van de volgende migratie is vrij. Anders overschrijft drizzle-kit een snapshot.
  *
  * Wat hier niet gecontroleerd wordt: of de snapshot in meta/ nog overeenkomt met het schema. Dat doet
  * pnpm check:drift.
@@ -20,6 +23,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { enumValuesUsedTooSoon, numberingProblem, timestampsOutOfOrder } from "./lib/migration-rules.mjs";
 
 const DIR = join(process.cwd(), "lib", "db", "migrations");
 const DOWN_DIR = join(DIR, "down");
@@ -74,14 +78,10 @@ for (const tag of tags) {
   if (!upFiles.includes(tag)) continue;
   const sql = readFileSync(join(DIR, `${tag}.sql`), "utf8");
 
-  for (const match of sql.matchAll(/ADD\s+VALUE\s+(?:IF\s+NOT\s+EXISTS\s+)?'([^']+)'/gi)) {
-    const value = match[1];
-    const rest = sql.slice(0, match.index) + sql.slice(match.index + match[0].length);
-    if (rest.includes(`'${value}'`)) {
-      problems.push(
-        `${tag} voegt de enumwaarde '${value}' toe en gebruikt hem in hetzelfde bestand. Postgres weigert dat binnen één transactie. Zet het gebruik in een volgende migratie.`,
-      );
-    }
+  for (const value of enumValuesUsedTooSoon(sql)) {
+    problems.push(
+      `${tag} voegt de enumwaarde '${value}' toe en gebruikt hem in hetzelfde bestand. Postgres weigert dat binnen één transactie. Zet het gebruik in een volgende migratie.`,
+    );
   }
 }
 
@@ -104,9 +104,10 @@ for (const file of downFiles) {
  * als hij niet kan vergelijken. Een ondiepe checkout heeft geen main, en dan sloeg deze regel in een
  * eerder project bij elke run stil over terwijl de job groen bleef.
  */
-function changedMigrations() {
-  const run = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+const run = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
+/** De commit waar deze branch van main aftakte, of undefined zonder git of zonder main. */
+function mergeBase() {
   let base = "";
   for (const ref of ["origin/main", "main"]) {
     try {
@@ -116,8 +117,10 @@ function changedMigrations() {
       /* De ref bestaat hier niet. Probeer de volgende. */
     }
   }
-  if (base === "") return undefined;
+  return base === "" ? undefined : base;
+}
 
+function changedMigrations(base) {
   const existed = new Set(
     run(["ls-tree", "-r", "--name-only", base, "lib/db/migrations/"])
       .split("\n")
@@ -130,9 +133,11 @@ function changedMigrations() {
     .filter((line) => line.endsWith(".sql") && existed.has(line));
 }
 
+let base;
 let changed;
 try {
-  changed = changedMigrations();
+  base = mergeBase();
+  changed = base === undefined ? undefined : changedMigrations(base);
 } catch {
   changed = undefined;
 }
@@ -145,6 +150,34 @@ if (changed === undefined && process.env.CI !== undefined && process.env.CI !== 
     problems.push(`${file} bestond al op main en is gewijzigd. Een migratie die is uitgevoerd, wijzig je niet meer: schrijf een nieuwe. Zie lib/db/migrations/README.md`);
   }
 }
+
+/*
+ * Regel 7: de migratieloop (scripts/lib/migrate.ts) past toe wat een later tijdstempel heeft dan de
+ * laatst toegepaste migratie. Maken twee branches elk een migratie, dan kan na de merge de onderste
+ * regel van het journal het oudste tijdstempel hebben. Op een database waar de andere al staat,
+ * wordt hij dan overgeslagen, zonder melding: het schema loopt achter op de code.
+ *
+ * Alleen voor wat nog niet op main staat. Daar is het tijdstempel nog te wijzigen; van een migratie
+ * die al is uitgerold, verander je het niet meer, want dan draait hij opnieuw.
+ */
+if (base !== undefined && changed !== undefined) {
+  let settled = new Set();
+  try {
+    settled = new Set(JSON.parse(run(["show", `${base}:lib/db/migrations/meta/_journal.json`])).entries.map((entry) => entry.tag));
+  } catch {
+    /* Op main bestond het journal nog niet: dan is elke migratie nieuw. */
+  }
+  for (const late of timestampsOutOfOrder(journal.entries, settled)) {
+    problems.push(
+      `${late.tag} is nieuw op deze branch, maar heeft in het journal een ouder tijdstempel ("when": ${late.when}) dan ${late.after}, die ervoor staat. Op een database waar ${late.after} al staat, slaat de migratieloop ${late.tag} stil over. Zet "when" van ${late.tag} in lib/db/migrations/meta/_journal.json op het tijdstip van nu (node -e "console.log(Date.now())"). Staat hij al op je dev-branch, draai dan eerst pnpm db:down.`,
+    );
+  }
+}
+
+/* Regel 8: zie numberingCollision in scripts/lib/migration-rules.mjs. */
+const metaFiles = readdirSync(join(DIR, "meta")).map((name) => `meta/${name}`);
+const numbering = numberingProblem(journal.entries, [...readdirSync(DIR), ...(existsSync(DOWN_DIR) ? readdirSync(DOWN_DIR).map((name) => `down/${name}`) : []), ...metaFiles]);
+if (numbering !== undefined) problems.push(numbering);
 
 if (problems.length > 0) {
   console.error(`Migraties: ${problems.length} probleem(en) gevonden.\n`);

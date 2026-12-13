@@ -22,11 +22,18 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { numberingProblem } from "./lib/migration-rules.mjs";
 
-/** Zo lang mag generate erover doen voordat we aannemen dat hij op input wacht. */
-const TIMEOUT_MS = 60_000;
+/**
+ * Zo lang mag generate erover doen voordat we aannemen dat hij op input wacht. Een schema met
+ * honderden tabellen heeft meer nodig dan een minuut: dan stel je het bij met
+ * DRIZZLE_KIT_TIMEOUT_MS (in milliseconden), dezelfde variabele als bij pnpm template:apply.
+ */
+const DEFAULT_TIMEOUT_MS = 60_000;
+const givenTimeout = Number(process.env.DRIZZLE_KIT_TIMEOUT_MS);
+const TIMEOUT_MS = Number.isFinite(givenTimeout) && givenTimeout > 0 ? givenTimeout : DEFAULT_TIMEOUT_MS;
 
 /* Geen geheim: een adres waar niets luistert, zodat drizzle-kit alleen bestanden leest. */
 // secretlint-disable-next-line
@@ -39,7 +46,9 @@ const DIR = join(process.cwd(), "lib", "db", "migrations");
  */
 function snapshot() {
   try {
-    return execFileSync("git", ["status", "--porcelain", "--", "lib/db/migrations"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+    /* Met --untracked-files=all: zonder die vlag vat git een map die nog niet in git staat samen
+       tot één regel, en dan valt een nieuw bestand daarin niet op. */
+    return execFileSync("git", ["status", "--porcelain", "--untracked-files=all", "--", "lib/db/migrations"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
       .split("\n")
       .map((line) => line.trim())
       .filter((line) => line !== "")
@@ -47,6 +56,18 @@ function snapshot() {
   } catch {
     const walk = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)])) : []);
     return walk(DIR).sort();
+  }
+}
+
+/* Is er drift, dan schrijft generate een migratie. Die mag geen snapshot overschrijven die er al is. */
+const journalPath = join(DIR, "meta", "_journal.json");
+if (existsSync(journalPath)) {
+  const list = (sub) => (existsSync(join(DIR, sub)) ? readdirSync(join(DIR, sub)).map((name) => (sub === "" ? name : `${sub}/${name}`)) : []);
+  const numbering = numberingProblem(JSON.parse(readFileSync(journalPath, "utf8")).entries ?? [], [...list(""), ...list("down"), ...list("meta")]);
+  if (numbering !== undefined) {
+    console.error(numbering);
+    console.error("\nDe driftcontrole is niet gedraaid en er is niets geschreven.");
+    process.exit(1);
   }
 }
 
@@ -64,6 +85,15 @@ try {
 } catch (error) {
   console.error("\ndrizzle-kit generate is niet goed afgelopen.");
   console.error(error.message);
+  if (error.code === "ETIMEDOUT" || error.signal === "SIGTERM") {
+    console.error("");
+    console.error(`drizzle-kit was na ${TIMEOUT_MS / 1000} seconden niet klaar. Twee oorzaken:`);
+    console.error("  1. Hij wacht op een antwoord (is deze kolom hernoemd of nieuw?). Draai pnpm db:generate");
+    console.error("     in een eigen venster, beantwoord de vraag en draai deze controle opnieuw.");
+    console.error("  2. Het schema is groot. Geef hem meer tijd met DRIZZLE_KIT_TIMEOUT_MS, in milliseconden,");
+    console.error("     bijvoorbeeld 300000 voor vijf minuten. In de CI is dat de repo-variabele met dezelfde naam");
+    console.error("     (Settings, Secrets and variables, Actions, Variables).");
+  }
   process.exit(1);
 }
 
