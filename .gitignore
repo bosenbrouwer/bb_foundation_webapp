@@ -44,5 +44,6 @@ test-results/
 # rapport kan een lek beschrijven dat nog open staat; het hoort niet in de repo.
 .claude/settings.local.json
 .claude/*.local.*
+.claude/worktrees/
 CLAUDE-SECURITY-*/
 # <<< template:core

@@ -19,10 +19,19 @@ const config = [
       ".next/**",
       "node_modules/**",
       "next-env.d.ts",
+      // De uitvoer van `vercel build`, van de dekking en van Playwright: geen code van het project.
+      ".vercel/**",
+      "coverage/**",
+      "playwright-report/**",
+      "test-results/**",
+      // Materiaal van de klant, zoals het is aangeleverd. Het project wijzigt het niet.
+      "docs/bronnen/**",
       // De bronbestanden van opt-in modules verwijzen naar modules die hier niet toegepast zijn.
       "template/modules/**",
       // Kopieën van overschreven bestanden, zie pnpm template:apply --force.
       ".template-backup/**",
+      // Werkmappen van Claude Code: volledige kopieën van de repo, niet de code van het project.
+      ".claude/worktrees/**",
     ],
   },
   ...coreWebVitals,
