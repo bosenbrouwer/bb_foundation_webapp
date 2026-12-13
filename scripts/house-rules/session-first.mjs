@@ -10,20 +10,40 @@
  * zonder `const`, vóór elke blik op de invoer. Pagina's en route handlers vallen hierbuiten; die
  * bewaken CLAUDE.md regel 11 en `requestOriginVerdict`.
  *
+ * **Een action in een component** (een functie waarvan het lichaam met `"use server"` begint, in
+ * welk bestand ook) is net zo'n endpoint en valt onder dezelfde regel: de eerste regel na de
+ * aanwijzing is de sessie.
+ *
  * **Een bewust anonieme action** (inloggen, uitloggen, een hulpformulier op het inlogscherm) krijgt
- * direct boven de export een commentaar met `session-first:` en de reden. Zonder reden telt de
- * uitzondering niet.
+ * direct boven de export een commentaar met `session-first:` en de reden. Bij een action in een
+ * component staat dat commentaar direct onder de `"use server"`. Zonder reden telt de uitzondering
+ * niet.
  */
 
-import { firstCodeLine, lineAt } from "./files.mjs";
+import { isServerActionFile, lineAt } from "./files.mjs";
 
 const SESSION_FIRST = /^(?:(?:const|let)\s+[^=]+=\s*)?await\s+(?:requireActor|requireSession)\s*\(/;
 const EXEMPTION = /session-first:\s*\S/;
+/* Het begin van een lichaam met de aanwijzing als eerste statement: een action in een component. */
+const INLINE_ACTION = /\{\s*(["'])use server\1\s*;?/g;
 
-/** Staat er bovenaan een "use server", los van aanhalingstekens en puntkomma. */
-function isServerActionFile(text) {
-  const firstCode = firstCodeLine(text);
-  return firstCode === '"use server";' || firstCode === "'use server';";
+/** De index van de `(` van de parameters, voorbij een eventuele lijst van typeparameters, of -1. */
+function paramsStart(text, from) {
+  let i = from;
+  while (i < text.length && /\s/.test(text[i])) i += 1;
+  if (text[i] === "(") return i;
+  if (text[i] !== "<") return -1;
+  let depth = 0;
+  for (; i < text.length; i += 1) {
+    if (text[i] === "<") depth += 1;
+    else if (text[i] === ">" && text[i - 1] !== "=") {
+      depth -= 1;
+      if (depth === 0) break;
+    }
+  }
+  i += 1;
+  while (i < text.length && /\s/.test(text[i])) i += 1;
+  return text[i] === "(" ? i : -1;
 }
 
 /** De index net na de `)` die bij deze `(` hoort, of -1. */
@@ -66,23 +86,35 @@ function bodyStart(text, afterParams) {
   return -1;
 }
 
-/** De eerste regel met code in een lichaam: geen lege regel en geen commentaar. */
-function firstStatement(body) {
+/** De eerste regel met code in een lichaam, en het commentaar dat ervoor staat. */
+function lead(body) {
   let inBlock = false;
+  const comments = [];
   for (const raw of body.split("\n")) {
     const line = raw.trim();
     if (inBlock) {
+      comments.push(line);
       if (line.includes("*/")) inBlock = false;
       continue;
     }
-    if (line === "" || line.startsWith("//")) continue;
+    if (line === "") continue;
+    if (line.startsWith("//")) {
+      comments.push(line);
+      continue;
+    }
     if (line.startsWith("/*")) {
+      comments.push(line);
       if (!line.includes("*/")) inBlock = true;
       continue;
     }
-    return line;
+    return { statement: line, comments: comments.join("\n") };
   }
-  return "";
+  return { statement: "", comments: comments.join("\n") };
+}
+
+/** De eerste regel met code in een lichaam: geen lege regel en geen commentaar. */
+function firstStatement(body) {
+  return lead(body).statement;
 }
 
 /** Het commentaar dat direct boven de export staat, zonder lege regel ertussen. */
@@ -101,16 +133,32 @@ function commentAbove(text, index) {
   return found.join("\n");
 }
 
+/** Een action in een component: het lichaam begint met de aanwijzing, daarna hoort de sessie te komen. */
+function checkInlineActions(rel, text, report) {
+  for (const match of text.matchAll(INLINE_ACTION)) {
+    const index = match.index ?? 0;
+    const { statement, comments } = lead(text.slice(index + match[0].length));
+    if (EXEMPTION.test(comments) || SESSION_FIRST.test(statement)) continue;
+    report(
+      `${rel}:${lineAt(text, index)} een action in een component begint niet met de sessie. De eerste regel na "use server" is await requireActor() of requireSession(), vóór elke blik op de invoer. Bewust anoniem? Zet direct onder "use server" een commentaar met session-first: en de reden.`,
+    );
+  }
+}
+
 export function checkSessionFirst(rel, text, report) {
   if (!rel.endsWith(".ts") && !rel.endsWith(".tsx")) return;
-  if (!isServerActionFile(text)) return;
+  if (!isServerActionFile(text)) {
+    checkInlineActions(rel, text, report);
+    return;
+  }
 
-  for (const match of text.matchAll(/export\s+async\s+function\s+(\w+)\s*\(/g)) {
+  for (const match of text.matchAll(/export\s+async\s+function\s+(\w+)/g)) {
     const name = match[1] ?? "";
     const index = match.index ?? 0;
     if (EXEMPTION.test(commentAbove(text, index))) continue;
 
-    const afterParams = closingParen(text, index + match[0].length - 1);
+    const open = paramsStart(text, index + match[0].length);
+    const afterParams = open === -1 ? -1 : closingParen(text, open);
     const start = afterParams === -1 ? -1 : bodyStart(text, afterParams);
     const statement = start === -1 ? "" : firstStatement(text.slice(start));
     if (SESSION_FIRST.test(statement)) continue;

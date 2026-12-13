@@ -13,6 +13,11 @@
  * de poort wel doorlaat maar die niets waard is, telt waar het verzoek eindigt: op het inlogscherm,
  * of op een 401, 403, 404 of 405. Nooit op een 200 met inhoud, en nooit op een 500: wie zonder
  * sessie een 500 geeft, deed iets voordat hij naar de sessie keek.
+ *
+ * **En de Content-Security-Policy.** Elk antwoord van een pagina dat langs de proxy kwam, draagt
+ * een CSP met een nonce, ook een doorverwijzing; al het andere draagt er een zodra het HTML is. Een
+ * project dat `proxy.ts` heeft overgenomen en de CSP daar kwijtraakt, ziet dat zo hier en niet pas
+ * in de browser van een gebruiker.
  */
 
 /** Een geldig id dat niet bestaat, voor een `[id]` in het adres. */
@@ -43,6 +48,30 @@ export function concretePath(route: string): string {
 }
 
 /**
+ * De metadatabestanden van Next, op hun vaste naam: het icoon, de afbeelding voor een gedeelde link,
+ * `robots.txt`, de sitemap en het manifest. Daar staat geen inhoud van de tool, en ze horen zonder
+ * sessie bereikbaar te zijn.
+ *
+ * Op naam, en niet op "eindigt op een extensie": een eigen route als `/api/export/orders.csv` of
+ * `/api/reports/overview.pdf` eindigt ook op een extensie, en die hoort wel in de ronde.
+ */
+const METADATA_FILE = /^(?:favicon\.ico|icon\d*\.(?:ico|jpe?g|png|svg)|apple-icon\d*\.(?:jpe?g|png)|(?:opengraph|twitter)-image\d*\.(?:jpe?g|png|gif)|robots\.txt|sitemap\.xml|manifest\.(?:webmanifest|json))$/i;
+
+export function isMetadataFile(route: string): boolean {
+  return METADATA_FILE.test(route.split("/").at(-1) ?? "");
+}
+
+/**
+ * Komt dit adres langs de proxy? De matcher in `proxy.ts` slaat een pad over dat op de extensie van
+ * een bestand eindigt (`STATIC_FILE_EXTENSIONS`). Een route met zo'n naam ziet de poort dus nooit:
+ * daar telt alleen de binnenkant.
+ */
+export function skipsProxy(path: string, extensions: readonly string[]): boolean {
+  const extension = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
+  return extension !== undefined && extensions.includes(extension);
+}
+
+/**
  * De pagina's en routes uit het manifest van de build. De eigen pagina's van het framework
  * (`/_not-found`, `/_global-error`) en de metadatabestanden (`/icon.png`, `/robots.txt`) vallen
  * weg: daar staat geen inhoud van de tool.
@@ -52,7 +81,7 @@ export function targetsFromManifest(manifest: Readonly<Record<string, string>>, 
   for (const [key, route] of Object.entries(manifest)) {
     const kind: TargetKind | undefined = key.endsWith("/page") ? "page" : key.endsWith("/route") ? "route" : undefined;
     if (kind === undefined || route.startsWith("/_")) continue;
-    if (kind === "route" && /\.[a-z0-9]+$/i.test(route)) continue;
+    if (kind === "route" && isMetadataFile(route)) continue;
     const path = concretePath(route);
     targets.push({ route, path, kind, open: isPublic(path) });
   }
@@ -64,6 +93,10 @@ export interface Seen {
   readonly status: number;
   /** Het pad uit de `location`, of null zonder doorverwijzing. `external` als hij de eigen host verlaat. */
   readonly location: string | null;
+  /** De Content-Security-Policy van het antwoord, of null als hij ontbreekt. */
+  readonly csp?: string | null;
+  /** Is het antwoord HTML? */
+  readonly html?: boolean;
 }
 
 /** Het pad waar een `location` naar wijst, of `external` als dat buiten dit adres is. */
@@ -109,6 +142,28 @@ export function judgeInside(hops: readonly Seen[], isPublic: (path: string) => b
   const arrivedAt = hops.length > 1 ? hops.at(-2)?.location : null;
   if (arrivedAt !== null && arrivedAt !== undefined && isPublic(arrivedAt)) return undefined;
   return `geeft ${last.status} zonder geldige sessie`;
+}
+
+const NONCE = /'nonce-[A-Za-z0-9+/=_-]+'/;
+
+/**
+ * De CSP op één antwoord. `expectsNonce` is waar voor een pagina die langs de proxy kwam: die
+ * draagt de CSP met een nonce op elk antwoord, ook op een doorverwijzing. Voor al het andere (een
+ * route, de eigen pagina's van de inlogbibliotheek onder `/api/auth`) geldt alleen: HTML zonder CSP
+ * is fout.
+ */
+export function judgeCsp(seen: Seen, expectsNonce: boolean): string | undefined {
+  const csp = seen.csp ?? null;
+  if (expectsNonce) {
+    if (csp === null) return "geen Content-Security-Policy op het antwoord";
+    return NONCE.test(csp) ? undefined : "een Content-Security-Policy zonder nonce";
+  }
+  return seen.html === true && csp === null ? "HTML zonder Content-Security-Policy" : undefined;
+}
+
+/** De namen uit `required` die op het antwoord ontbreken. */
+export function missingHeaders(present: (name: string) => string | null, required: readonly string[]): string[] {
+  return required.filter((name) => present(name) === null);
 }
 
 /** Een cronroute zonder token: alleen een kale 404 is goed. */

@@ -11,8 +11,9 @@
  * - Elke `page.tsx` onder `app/`. Onder `app/(app)/` is hij afgeschermd door de layout. Daarbuiten
  *   moet zijn adres op de lijst staan, of de pagina moet zelf `requireSession()` aanroepen. De
  *   startpagina die alleen doorstuurt, mag.
- * - Elke `route.ts` onder `app/`. Zijn adres staat op de lijst, of hij heeft zelf een poort:
- *   `requireSession()`, `requireActor()`, `currentActor()` of `requireCron()`.
+ * - Elke `route.ts` onder `app/`, **ook onder `app/(app)/`**: een layout draait voor pagina's en niet
+ *   voor een route, dus die map beschermt hem niet. Zijn adres staat op de lijst, of hij heeft zelf
+ *   een poort: `requireSession()`, `requireActor()`, `currentActor()` of `requireCron()`.
  *
  * Dit is de controle bij de build. `proxy.ts` gebruikt dezelfde lijst bij elk verzoek, en
  * `pnpm check:public` gaat elke route langs tegen de gebouwde app.
@@ -57,7 +58,8 @@ export function isListed(path, list) {
 export function publicRoutesRule(list) {
   return function checkPublicRoute(rel, text, report) {
     const route = routeOf(rel);
-    if (route === null || route.behindSession || isListed(route.path, list)) return;
+    /* Alleen een pagina is afgeschermd door de layout van app/(app)/; een route daar niet. */
+    if (route === null || (route.behindSession && route.kind === "page") || isListed(route.path, list)) return;
     const code = text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
     if (GUARD.test(code)) return;
     if (route.kind === "page") {
@@ -65,7 +67,8 @@ export function publicRoutesRule(list) {
       if (route.path === "/" && /\bredirect\s*\(/.test(code) && !/<[A-Za-z]/.test(code)) return;
       report(`${rel} is een pagina buiten app/(app)/ die niet op de lijst van openbare adressen staat en niet zelf met requireSession() begint. Zet hem onder app/(app)/, of zet het pad ${route.path} bewust in lib/auth/public-paths.project.ts.`);
     } else {
-      report(`${rel} is een route zonder poort: het pad ${route.path} staat niet op de lijst van openbare adressen en de route roept geen requireSession(), requireActor() of requireCron() aan.`);
+      const underApp = route.behindSession ? " De map app/(app)/ beschermt een route niet: de layout met de sessie draait alleen voor pagina's." : "";
+      report(`${rel} is een route zonder poort: het pad ${route.path} staat niet op de lijst van openbare adressen en de route roept geen requireSession(), requireActor() of requireCron() aan.${underApp}`);
     }
   };
 }
