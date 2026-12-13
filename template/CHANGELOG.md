@@ -15,6 +15,124 @@ versie na het bijwerken.
 
 - Nog niets.
 
+## v1.15.1 (13 december 2026)
+
+### Wat verandert
+
+Deze versie repareert zes punten die een project na maanden gebruik meldde, en wat een doorlichting
+van het pad van de update, de controles en de modules daarna vond. Geen nieuwe functies.
+
+**Bijwerken**
+
+- **Een update over twee schemasprongen gooit geen tabellen meer weg.** Werkte een project met een
+  module die al tabellen had bij over een sprong van de kern én van die module tegelijk (in de
+  praktijk: de module `ai`, in één keer van 1.5.0 of ouder naar 1.9.0 of nieuwer), dan bevatte de
+  gegenereerde `*_template_core_2.sql` een `DROP TABLE ... CASCADE` voor de tabellen van de module. De tijdelijke
+  schema-index laat nu alleen een module weg die nog geen tabellen heeft, en apply stopt als een
+  migratie van het template toch een tabel weggooit (les L-DRZ-19). Zie Let op bij bijwerken.
+- **Een overgenomen bestand hoort het als het template verandert.** `pnpm template:adopt` bewaart
+  de versie van het template in `template.lock.json` (`adoptedSource`). Verandert het template het
+  bestand daarna, dan meldt de update het met naam ("OVERGENOMEN, template veranderd") en zet de
+  nieuwe versie in `.template-backup/upstream/<pad>`, één keer per wijziging. Zo ging een reparatie
+  van de CSP verloren in een project met een eigen `proxy.ts`.
+- `pnpm template:generate` slaat een overgenomen gegenereerd bestand over in plaats van het te
+  overschrijven.
+- `pnpm template:verify` meldt een module waarvan de migratie nog niet is gegenereerd, in plaats van
+  groen te zijn op een lock die al de nieuwe versie noemt.
+- `pnpm template:update` weigert een oudere versie (`--to`, `--from`), en `--from <map>` breekt niet
+  meer op een veld dat de nieuwere versie aan het manifest toevoegde.
+- Stopt apply nadat het schrijven is begonnen, dan zegt de fout hoe je de werkmap terugzet
+  (`git stash --include-untracked`), en een fout in een beheerd blok noemt het bestand.
+- De zelftest accepteert de kop `template-adopted`, en een pakket in `template.skipDependencies` dat
+  afwijkt van de pin. `template:verify` wijst bij een afwijkende versie ook op die uitweg, in plaats
+  van alleen aan te raden de versie terug te zetten.
+
+**Migraties**
+
+- **drizzle-kit overschrijft geen snapshot meer.** Loopt de nummering van de bestanden voor op het
+  journal, dan weigeren `pnpm db:generate` (nu via `scripts/db-generate.mjs`), `pnpm check:drift` en
+  `pnpm template:apply` vóór er iets is geschreven, met de regel die je in het journal aanpast.
+  `pnpm check:migrations` meldt het als regel 8 (les L-DRZ-20).
+- **`pnpm check:migrations`, regel 7:** een migratie die nog niet op main staat, heeft een later
+  tijdstempel dan wat ervoor staat. Anders slaat de migratieloop haar stil over op een database die
+  de andere al heeft, zoals na een merge van twee branches met elk een migratie.
+- Regel 5 gaat niet meer af op dezelfde tekst in een tweede enum of in een `CREATE TYPE`.
+- `drizzle-kit` krijgt meer tijd met `DRIZZLE_KIT_TIMEOUT_MS` (milliseconden), bij apply en bij
+  `check:drift`; in de CI als repo-variabele met dezelfde naam. Loopt hij toch uit, dan zegt de
+  melding wat de twee oorzaken zijn. `check:drift` ziet ook een nieuw bestand in een map die nog niet
+  in git staat.
+
+**Controles**
+
+- **`pnpm check:public` toetst de headers op het antwoord van de server** (rubriek 4): de CSP op
+  elke openbare pagina en op elke doorverwijzing, de nonce op het inlogscherm, een CSP op de pagina's
+  van Auth.js en de zes vaste headers. Daarnaast stuurt hij nu elke schrijvende methode (POST, PUT,
+  PATCH, DELETE) naar elke route, en een route met een extensie in het adres (`/api/export/x.csv`)
+  doet mee.
+- **De typecheck krijgt 6 GB**, lokaal via `scripts/typecheck.mjs` en in de CI via `NODE_OPTIONS`.
+  Een grens in `NODE_OPTIONS` wint; in de CI stel je hem bij met de repo-variabele `CI_NODE_OPTIONS`.
+- **Werkmappen van Claude Code (`.claude/worktrees/`) tellen nergens meer mee:** ESLint, vitest,
+  `tsc`, de huisregels, de geheimenscan en de lopers van het template slaan ze over, en ze staan in
+  `.gitignore` (les L-WERK-26). Vitest slaat ook `node_modules` op elke diepte en `.vercel/` over,
+  ESLint en de geheimenscan de uitvoer van builds en rapporten, en de huisregels `docs/bronnen/`.
+- **Huisregel `session-first`** ziet nu ook een bestand met `"use server"` zonder puntkomma, een
+  generieke action (`save<T>(...)`) en een action in een component. Een bewust anonieme action in een
+  component krijgt het commentaar `session-first:` direct onder de aanwijzing.
+- **Huisregel `public-routes`** eist een poort in een `route.ts` onder `app/(app)/`: de layout met de
+  sessie draait voor pagina's, niet voor een route.
+- De test van de matcher in `proxy.ts` zegt wat er mis is als hij de matcher niet kan lezen.
+- De e2e-voorbereiding stopt vóór de eerste query als de verbinding naar productie wijst, of naar een
+  andere branch dan `SEED_TARGET` noemt: ze wist de tellers en de voorkeuren van iedereen.
+
+**Modules**
+
+- **jobs:** een taak zonder handler werd gemarkeerd met een aantal pogingen dat niet in de kolom
+  past. De update faalde, de taak bleef opgeëist en kwam na elke lease terug. "Meteen definitief" is
+  nu een eigen vlag (`lib/jobs/attempts.ts`).
+- **auth-password:** een herstelkoppeling aanvragen heeft een rem (regel 17): drie per account en
+  tien per adres van de aanvrager, per uur. Boven de grens gebeurt er niets en blijft de laatste
+  koppeling geldig; voorheen kon iemand de mailbox van een ander vullen en zijn koppeling telkens
+  ongeldig maken.
+- **messaging:** een ongebruikte import in het SMTP-transport gaf in elk project met de module een
+  waarschuwing bij `pnpm lint`. Die is weg.
+
+**Beveiligingsscan**
+
+- `docs/veiligheid.md` kent de soort `attack-surface`. Ontbreekt die, dan zegt `pnpm check:scan`
+  dat erbij als raad, zonder rood te worden. Handleiding 30 noemt de installatie via `/plugins`,
+  de controle op Python, en de scan van de hele repo met `--effort high`.
+
+### Let op bij bijwerken
+
+- **Heeft je project de module `ai`, en ging het in één keer van 1.5.0 of ouder naar 1.9.0 of
+  nieuwer? Kijk dan eerst of een migratie je tabellen weggooit:**
+  `grep -il "drop table" lib/db/migrations/*template_core_2*.sql`. Geeft dat niets, dan is er niets
+  aan de hand. Geeft dat een bestand, dan gooit die migratie `ai_requests`, `ai_prompt_settings` en
+  `ai_model_prices` weg: het logboek van het verbruik, en eigen prijzen en promptinstellingen. Draai
+  dan geen `pnpm db:deploy` en geen `pnpm db:migrate` op een database die de migratie nog niet
+  heeft, en meld het bij de beheerder van het template: de migratie van de kern en die van de module
+  moeten samen worden hersteld. Is de migratie al uitgevoerd, dan staat de inhoud van die tabellen
+  alleen nog in een back-up (het herstelvenster van Neon). Een project dat de sprong van de kern
+  (1.6.0) en die van de module (1.9.0) in twee updates maakte, heeft dit niet.
+- **Heb je `proxy.ts` of `next.config.ts` overgenomen?** Draai na de update `pnpm build` en
+  `pnpm check:public`. Wordt rubriek 4 rood, dan mist je versie een reparatie van het template;
+  vergelijk met het bestand in het template. Voor een bestand dat je vóór deze versie overnam, kent
+  de lock de versie van toen niet: de melding komt pas bij de eerstvolgende wijziging in het template.
+- **Controles die terecht rood kunnen worden.** `pnpm lint`: een action in een component of een
+  generieke action die niet met de sessie begint, en een `route.ts` onder `app/(app)/` zonder
+  `requireSession()`, `requireActor()` of `requireCron()`. `pnpm check:public`: een route die op PUT,
+  PATCH of DELETE zonder sessie antwoordt, of een route met een extensie in het adres die open staat.
+  `pnpm check:migrations`: regel 7 of 8; de melding zegt welke regel in het journal je aanpast.
+- `pnpm typecheck` en `pnpm db:generate` lopen via een eigen script. Had je die regels in
+  `package.json` gewijzigd, dan zet de update ze terug en zegt dat erbij.
+- Had je een bestand overgenomen om een van deze punten zelf te repareren (zoals
+  `template/self.test.ts`, een lijst van overgeslagen mappen of `lib/jobs/run.ts`), dan geef je het
+  zo terug aan het template: haal het pad uit `adopted` en uit `adoptedSource` in
+  `template.lock.json`, verwijder het bestand, commit, en draai daarna `pnpm template:update` (ben
+  je al op deze versie: `pnpm template:update --to 1.15.1`). De update zet de versie van het
+  template neer.
+- Geen migratie, geen nieuwe variabele. `DRIZZLE_KIT_TIMEOUT_MS` en `CI_NODE_OPTIONS` zijn een keuze.
+
 ## v1.15.0 (2 december 2026)
 
 ### Wat verandert

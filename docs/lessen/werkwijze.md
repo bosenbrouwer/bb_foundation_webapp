@@ -438,3 +438,45 @@ manifest" is geen slot.
 **Afgedwongen door.** De voorwaarde `if: github.event.repository.is_template` op elke job van
 `template-ci.yml`, `TEMPLATE_REPO_ONLY` in `template/lib/apply.ts`, en stap 6 van de gouden test
 (v1.15.0).
+
+## L-WERK-25 Een template dat zichzelf alleen als klein en schoon project test, mist wat een echt project doet
+
+**Symptoom.** Een project dat maanden op het template draaide, meldde zes punten tegelijk. `pnpm test`
+werd rood zodra het project een bestand overnam. De typecheck stopte in de CI met "JavaScript heap out
+of memory". Een overgenomen `proxy.ts` miste een latere reparatie van de CSP, en geen controle zag
+het. Alles was groen in de templaterepo en in de gouden test.
+
+**Oorzaak.** De gouden test bouwt een vers project: geen overgenomen bestand, geen eigen migraties,
+geen grootte, geen geschiedenis. Elke aanname die alleen daar klopt, blijft onzichtbaar tot een echt
+project ertegenaan loopt. De zelftest eiste de kop `template-owned` op een bestand dat het project
+met `pnpm template:adopt` had overgenomen, en dat is precies de afgesproken uitweg.
+
+**Regel.** De gouden test heeft een stap waarin het project afwijkt zoals een echt project afwijkt:
+een overgenomen bestand, een overgenomen gegenereerd bestand met een eigen regel, een werkmap van
+Claude Code met kapotte code erin. Elke uitweg die de documentatie noemt (`template:adopt`,
+`template.skipDependencies`), draait daar mee met `pnpm test` en `pnpm lint`. En wat een controle
+belooft, toets je op het antwoord van de server en niet op de instelling: de CSP staat op de
+pagina of hij staat er niet.
+
+**Afgedwongen door.** Stap 3b van `template/ci/golden.mjs`, de stappen 6b en 6c van
+`template/ci/update-test.mjs`, en rubriek 4 van `pnpm check:public` (v1.15.1).
+
+## L-WERK-26 Een map met kopieën van de repo moet uit elke controle, en dat zijn er meer dan je denkt
+
+**Symptoom.** Na een sessie waarin Claude Code in een eigen werkmap had gewerkt
+(`.claude/worktrees/`), waren lint, de unittests en de typecheck rood op bestanden die niemand had
+aangeraakt, en duurde alles twee keer zo lang.
+
+**Oorzaak.** Zo'n werkmap is een volledige kopie van de repo, vaak van een oudere stand. ESLint,
+vitest, `tsc`, de huisregels, de geheimenscan en de eigen lopers van het template kennen elk hun
+eigen lijst van mappen om over te slaan, en geen van die lijsten kende deze map. De lijst van vitest
+vervangt bovendien de standaardlijst, dus ook `node_modules` op een diepere laag telde mee.
+
+**Regel.** Komt er een map bij die kopieën van code bevat (een werkmap, de uitvoer van een build, een
+rapport), dan loop je alle lopers langs: `eslint.config.mjs`, `vitest.config.mts`, `tsconfig.json`,
+`scripts/house-rules/files.mjs`, `.secretlintignore`, `.gitignore`, `template/lib/files.ts` en
+`template/ci/check-template.mjs`. Een project dat een eigen map wil uitsluiten, kan dat nu alleen
+door zo'n bestand over te nemen.
+
+**Afgedwongen door.** Stap 3b van `template/ci/golden.mjs` zet een werkmap neer met een falende
+test, een typefout, een `any` en een verboden streepje, en draait daarna de hele batterij (v1.15.1).
