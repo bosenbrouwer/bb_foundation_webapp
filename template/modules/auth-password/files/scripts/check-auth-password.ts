@@ -6,9 +6,9 @@
  * een echte code, en het token om die in te stellen komt alleen na het juiste wachtwoord. Heeft `MFA_SECRET_KEY` of anders `AUTH_SECRET` nodig (voor het versleutelde geheim).
  */
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Actor } from "../lib/auth/actor";
-import { acceptInvite, beginMfaSetup, confirmMfaSetup, disableMfa, issueMfaSetupToken, securityState } from "../lib/auth/password/accounts";
+import { acceptInvite, beginMfaSetup, confirmMfaSetup, disableMfa, issueMfaSetupToken, requestReset, RESET_REQUEST_LIMITS, securityState } from "../lib/auth/password/accounts";
 import { createInviteLink, inviteUser, listAccounts, setActive, setRoles } from "../lib/auth/password/admin";
 import { hashPassword, verifyPassword } from "../lib/auth/password/hash";
 import { isLocked, LOCKOUT, recordFailure, recordSuccess } from "../lib/auth/password/lockout";
@@ -16,7 +16,7 @@ import { mfaRequiredFor } from "../lib/auth/password/mfa-policy";
 import { consumeAuthToken, createAuthToken, peekAuthToken, revokeAuthTokens } from "../lib/auth/password/tokens";
 import { counterFor, totpCode } from "../lib/auth/password/totp";
 import { ADMIN_ROLES, APP_ROLES } from "../lib/auth/roles";
-import { credentials, users } from "../lib/db/schema";
+import { authTokens, credentials, users } from "../lib/db/schema";
 import { createChecker, inRollback, requireContext } from "./lib/check";
 import { scriptDb, withDirectDb } from "./lib/connection";
 import { runScript } from "./lib/run";
@@ -133,6 +133,24 @@ runScript(async () => {
       t.ok("vergrendeld: geen token", (await issueMfaSetupToken(tx, mail, "correct paard batterij nietje")) === undefined);
       await tx.update(credentials).set({ lockedUntil: null, mfaEnabled: true }).where(eq(credentials.userId, user.id));
       t.ok("al ingesteld: geen token", (await issueMfaSetupToken(tx, mail, "correct paard batterij nietje")) === undefined);
+    });
+
+    t.section("7. Een herstelkoppeling aanvragen heeft een rem per account");
+    await inRollback(db, async (tx) => {
+      const mail = `check-reset-${randomUUID()}@voorbeeld.invalid`;
+      const user = (await tx.insert(users).values({ organisationId: ctx.organisationId, externalId: `local:${randomUUID()}`, email: mail, displayName: "Check Reset", initials: "CR", roles: [plainRole] }).returning({ id: users.id }))[0];
+      if (user === undefined) throw new Error("geen testgebruiker");
+      await tx.insert(credentials).values({ userId: user.id, organisationId: ctx.organisationId, passwordHash: hash });
+      /* Een ingetrokken koppeling blijft als rij staan: het aantal rijen is het aantal aanvragen dat doorging. */
+      const granted = async (): Promise<number> => (await tx.select({ id: authTokens.id }).from(authTokens).where(and(eq(authTokens.userId, user.id), eq(authTokens.kind, "reset")))).length;
+      const live = async (): Promise<number> => (await tx.select({ usedAt: authTokens.usedAt }).from(authTokens).where(and(eq(authTokens.userId, user.id), eq(authTokens.kind, "reset")))).filter((row) => row.usedAt === null).length;
+
+      for (let request = 0; request < RESET_REQUEST_LIMITS.perAccount; request += 1) await requestReset(tx, mail, origin, `check-${randomUUID()}`);
+      t.check("tot de grens gaat elke aanvraag door, en alleen de laatste koppeling geldt", [await granted(), await live()], [RESET_REQUEST_LIMITS.perAccount, 1]);
+      await requestReset(tx, mail, origin, `check-${randomUUID()}`);
+      t.check("daarboven gebeurt er niets, en de laatste koppeling blijft geldig", [await granted(), await live()], [RESET_REQUEST_LIMITS.perAccount, 1]);
+      await requestReset(tx, "onbekend@voorbeeld.invalid", origin, "check-onbekend");
+      t.check("een onbekend adres maakt geen koppeling", await granted(), RESET_REQUEST_LIMITS.perAccount);
     });
 
     t.summary("check:auth-password");

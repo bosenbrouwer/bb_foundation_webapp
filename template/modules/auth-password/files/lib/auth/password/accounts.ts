@@ -10,6 +10,7 @@ import { eq, sql } from "drizzle-orm";
 import { appendAuditLog, systemActor, type AuditActor } from "@/lib/db/audit";
 import type { DbOrTransaction } from "@/lib/db/client";
 import { credentials, users } from "@/lib/db/schema";
+import { consumeRateLimit } from "@/lib/domain/rate-limit";
 import { labels } from "@/lib/i18n/labels";
 import { enqueueKind } from "@/lib/messaging/enqueue-kind";
 import { PROJECT } from "@/lib/project/config.generated";
@@ -84,12 +85,32 @@ export async function acceptInvite(db: DbOrTransaction, token: string, password:
   return { ok: true };
 }
 
-/** Een herstelkoppeling aanvragen. Zegt nooit of het adres bestaat; wat er gebeurt, gebeurt stil. */
-export async function requestReset(db: DbOrTransaction, email: string, origin: string): Promise<void> {
+/**
+ * De rem op het aanvragen van een herstelkoppeling (CLAUDE.md regel 17): per account, zodat niemand
+ * de mailbox van een ander vult of zijn koppeling steeds ongeldig maakt, en per adres van de
+ * aanvrager, zodat één afzender niet het quotum van de maildienst opmaakt.
+ */
+export const RESET_REQUEST_LIMITS = { perAccount: 3, perAddress: 10, windowMinutes: 60 } as const;
+
+/**
+ * Een herstelkoppeling aanvragen. Zegt nooit of het adres bestaat; wat er gebeurt, gebeurt stil.
+ *
+ * Ook de rem weigert stil: een melding "te vaak gevraagd" zou zeggen dat het adres bestaat. Boven de
+ * grens gebeurt er niets, en de laatst verstuurde koppeling blijft dus geldig.
+ */
+export async function requestReset(db: DbOrTransaction, email: string, origin: string, address?: string): Promise<void> {
   const account = await accountByEmail(db, email);
   if (account === undefined || !account.isActive) return;
   const hasPassword = (await db.select({ userId: credentials.userId }).from(credentials).where(eq(credentials.userId, account.id)).limit(1)).length > 0;
   if (!hasPassword) return;
+
+  /* De teller telt vóór het werk, en vóór het intrekken van de vorige koppeling. */
+  if (address !== undefined && address !== "") {
+    const fromAddress = await consumeRateLimit(db, { organisationId: account.organisationId, key: `reset:ip:${address}`, limit: RESET_REQUEST_LIMITS.perAddress, windowMinutes: RESET_REQUEST_LIMITS.windowMinutes });
+    if (!fromAddress.ok) return;
+  }
+  const forAccount = await consumeRateLimit(db, { organisationId: account.organisationId, key: `reset:user:${account.id}`, limit: RESET_REQUEST_LIMITS.perAccount, windowMinutes: RESET_REQUEST_LIMITS.windowMinutes });
+  if (!forAccount.ok) return;
 
   await revokeAuthTokens(db, account.id, "reset");
   const token = await createAuthToken(db, { organisationId: account.organisationId, userId: account.id, kind: "reset" });

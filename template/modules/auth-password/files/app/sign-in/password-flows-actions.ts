@@ -1,10 +1,12 @@
 /* template-owned (module auth-password). Wordt overschreven door pnpm template:update; wijzig dit bestand niet. */
 "use server";
 
+import { headers } from "next/headers";
 import type { FormState } from "@/components/ui/form-state";
 import { acceptInvite, completeReset, confirmMfaSetupByToken, requestReset, type PasswordResult } from "@/lib/auth/password/accounts";
 import { appOrigin } from "@/lib/auth/password/origin";
 import { getDb } from "@/lib/db/client";
+import { callerAddress } from "@/lib/domain/rate-limit";
 import { labels } from "@/lib/i18n/labels";
 import { kickOutbox } from "@/lib/messaging/kick";
 
@@ -14,9 +16,10 @@ import { kickOutbox } from "@/lib/messaging/kick";
  * koppeling is de identiteit, en `lib/auth/password/accounts.ts` toetst dat token en de rem.
  */
 
-/* session-first: een herstelkoppeling vragen heeft geen sessie; het adres wordt niet bevestigd. */
+/* session-first: een herstelkoppeling vragen heeft geen sessie; het adres wordt niet bevestigd, en de rem zit in requestReset. */
 export async function requestResetAction(_previous: FormState, form: FormData): Promise<FormState> {
-  await requestReset(getDb(), String(form.get("email") ?? ""), await appOrigin());
+  const address = callerAddress((await headers()).get("x-forwarded-for"));
+  await requestReset(getDb(), String(form.get("email") ?? ""), await appOrigin(), address);
   kickOutbox();
   /* Altijd dezelfde uitkomst, of het adres nu bestaat of niet. */
   return { errors: {}, done: labels.password.resetDone };
